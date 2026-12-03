@@ -1,0 +1,137 @@
+"""One conversation with the person, answered by the mock's rules."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from .events import EventBus
+from .files import write_files
+from .questions import QuestionCancelled, QuestionRegistry
+from .rules import Rule, render
+
+LOGGER = logging.getLogger(__name__)
+
+
+class SessionClosed(Exception):
+    """Raised when a message arrives after the session ended."""
+
+
+class Session:
+    """A conversation, with its events and its rule matching."""
+
+    def __init__(self, session_id: str, application: str, state: Any) -> None:
+        self.id = session_id
+        self.application = application
+        self.state = state
+        self.folder = state.settings.work / application
+        self.events = EventBus()
+        self.questions = QuestionRegistry(self.events)
+        self._inbox: asyncio.Queue[str | None] = asyncio.Queue()
+        self._runner: asyncio.Task[None] | None = None
+        self._closed = False
+
+    async def start(self) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self._runner = asyncio.create_task(self._run())
+
+    async def send(self, text: str) -> None:
+        if self._closed:
+            raise SessionClosed()
+        await self._inbox.put(text)
+
+    async def delete(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        await self._inbox.put(None)
+        runner = self._runner
+        self._runner = None
+        if runner is not None and not runner.done():
+            runner.cancel()
+            try:
+                await runner
+            except (asyncio.CancelledError, Exception):
+                pass
+        self.questions.cancel_all()
+        self.events.close()
+
+    async def _run(self) -> None:
+        try:
+            while True:
+                text = await self._inbox.get()
+                if text is None:
+                    return
+                await self._turn(text)
+        finally:
+            self._closed = True
+
+    async def _turn(self, text: str) -> None:
+        rule = next((rule for rule in list(self.state.rules) if rule.matches(text)), None)
+        answer: str | None = None
+        record: dict[str, Any] = {
+            "session": self.id,
+            "text": text,
+            "at": self.state.now(),
+            "rule": rule.name if rule else "default",
+            "reply": None,
+            "error": None,
+            "files": [],
+            "mcp": [],
+        }
+        try:
+            if rule is not None and rule.delay_seconds:
+                await asyncio.sleep(rule.delay_seconds)
+
+            if rule is not None and rule.write_files:
+                record["files"] = write_files(self.folder, rule.write_files)
+
+            if rule is not None and rule.mcp:
+                for call in rule.mcp:
+                    self.events.emit("tool", {"name": call.name, "state": "started"})
+                record["mcp"] = await self.state.mcp_runner(self.state.settings.mcp_url, rule.mcp)
+
+            if rule is not None and rule.question is not None:
+                asked = rule.question
+                try:
+                    answer = await asyncio.wait_for(
+                        self.questions.ask(asked.text, asked.options),
+                        timeout=asked.timeout_seconds,
+                    )
+                except asyncio.TimeoutError:
+                    record["error"] = "The person did not answer."
+                    self.events.emit("error", {"message": record["error"]})
+                    return
+                except QuestionCancelled:
+                    record["error"] = "The person did not answer."
+                    self.events.emit("error", {"message": record["error"]})
+                    return
+
+            if rule is not None and rule.error is not None:
+                reply = render(rule.error, text, answer)
+                record["error"] = reply
+                self.events.emit("error", {"message": reply})
+                return
+
+            template = rule.reply if rule is not None and rule.reply is not None else "Mock AI received: {prompt}"
+            reply = render(template, text, answer)
+            record["reply"] = reply
+            if answer is not None:
+                record["answer"] = answer
+            self.events.emit("message", {"text": reply})
+            self.events.emit("done", {"text": reply})
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            LOGGER.warning("Mock turn failed: %s", type(error).__name__)
+            record["error"] = "The mock could not complete the request."
+            self.events.emit("error", {"message": record["error"]})
+        finally:
+            self.state.add_record(record)
+
+
+def find_rule(rules: list[Rule], text: str) -> Rule | None:
+    """Finds the first rule answering the prompt."""
+
+    return next((rule for rule in rules if rule.matches(text)), None)
