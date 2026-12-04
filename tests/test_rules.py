@@ -27,6 +27,11 @@ def test_renders_the_prompt_and_answer():
     assert render("You said {prompt}. You chose {answer}.", "hello", "Blue") == "You said hello. You chose Blue."
 
 
+def test_renders_what_the_mcp_tools_answered():
+    assert render("Done. {mcp}", "build it", mcp="Built shop") == "Done. Built shop"
+    assert render("{mcp}", "build it") == ""
+
+
 def test_refuses_a_bad_rule():
     with pytest.raises(ValueError):
         parse_rules([{"match": "x", "mode": "unknown"}])

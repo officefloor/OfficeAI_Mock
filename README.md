@@ -79,11 +79,11 @@ A rule matches the prompt and says what to do.
 | --- | --- |
 | `match` | Text to match. Default is a case insensitive contains match |
 | `mode` | `contains`, `exact` or `regex` |
-| `reply` | What the AI says. `{prompt}` and `{answer}` are replaced |
+| `reply` | What the AI says. `{prompt}`, `{answer}` and `{mcp}` are replaced. `{mcp}` is what the MCP tools answered, such as whether the build passed |
 | `delaySeconds` | Wait before answering, to test the progress display |
 | `writeFiles` | Files written in the application, with a safe path check |
 | `mcp` | OfficeBuild MCP tools to call. Each is recorded with its answer |
-| `error` | An error reply for the person |
+| `error` | An error reply for the person, with the same replacements as `reply` |
 | `question` | Ask the person, wait for the answer, then reply |
 
 When no rule matches, the reply is `Mock AI received: <prompt>`.
@@ -127,5 +127,5 @@ The tests use a stand in MCP runner, so they need no OfficeAssistant.
 
 ## Status
 
-The mock implements interface version 1, with rules, recorded turns, file writes, MCP calls, questions and the signed out state.
+The mock implements interface version 1, with rules, recorded turns, file writes, MCP calls whose answers can be put in the reply, questions and the signed out state.
 The end to end tests that use it are in OfficeBootstrap's repository.

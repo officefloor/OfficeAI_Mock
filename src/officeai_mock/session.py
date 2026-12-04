@@ -8,6 +8,7 @@ from typing import Any
 
 from .events import EventBus
 from .files import write_files
+from .mcp import describe_results
 from .questions import QuestionCancelled, QuestionRegistry
 from .rules import Rule, render
 
@@ -108,14 +109,15 @@ class Session:
                     self.events.emit("error", {"message": record["error"]})
                     return
 
+            mcp = describe_results(record["mcp"])
             if rule is not None and rule.error is not None:
-                reply = render(rule.error, text, answer)
+                reply = render(rule.error, text, answer, mcp)
                 record["error"] = reply
                 self.events.emit("error", {"message": reply})
                 return
 
             template = rule.reply if rule is not None and rule.reply is not None else "Mock AI received: {prompt}"
-            reply = render(template, text, answer)
+            reply = render(template, text, answer, mcp)
             record["reply"] = reply
             if answer is not None:
                 record["answer"] = answer

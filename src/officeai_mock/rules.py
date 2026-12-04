@@ -147,7 +147,11 @@ def parse_rule(value: Any) -> Rule:
     return Rule(name, match, mode, reply, delay, writes, calls, error, question)
 
 
-def render(template: str, prompt: str, answer: str | None = None) -> str:
-    """Puts the prompt and answer into the reply."""
+def render(template: str, prompt: str, answer: str | None = None, mcp: str | None = None) -> str:
+    """Puts the prompt, the answer and what the MCP tools answered into the reply."""
 
-    return template.replace("{prompt}", prompt).replace("{answer}", answer or "")
+    return (
+        template.replace("{prompt}", prompt)
+        .replace("{answer}", answer or "")
+        .replace("{mcp}", mcp or "")
+    )

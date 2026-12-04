@@ -110,7 +110,7 @@ async def test_calls_officebuild_mcp(make_settings, live_server):
 
     async def runner(url, mcp_calls):
         calls.extend(mcp_calls)
-        return [{"name": call.name, "content": "built", "isError": False} for call in mcp_calls]
+        return [{"name": call.name, "content": "Built shop", "isError": False} for call in mcp_calls]
 
     state = state_for(make_settings(), runner)
     with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
@@ -121,7 +121,7 @@ async def test_calls_officebuild_mcp(make_settings, live_server):
                     "rules": [
                         {
                             "match": "build it",
-                            "reply": "The build was triggered.",
+                            "reply": "The build was triggered. {mcp}",
                             "mcp": [{"name": "build", "arguments": {"tests": False}}],
                         }
                     ]
@@ -132,10 +132,12 @@ async def test_calls_officebuild_mcp(make_settings, live_server):
             stream = event_stream(http, f"/api/sessions/{session}/events")
             try:
                 tool = await next_event(stream, "tool")
+                message = await next_event(stream, "message")
                 await next_event(stream, "done")
             finally:
                 await stream.aclose()
             assert tool == {"name": "build", "state": "started"}
+            assert message == {"text": "The build was triggered. Built shop"}
             assert [(call.name, call.arguments) for call in calls] == [("build", {"tests": False})]
             record = (await control.get("/record")).json()
             assert record["turns"][0]["mcp"][0]["name"] == "build"

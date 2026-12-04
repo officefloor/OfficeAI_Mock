@@ -55,6 +55,18 @@ async def call_mcp_tools(url: str, calls: list[McpCall]) -> list[dict[str, Any]]
     return results
 
 
+def describe_results(results: list[dict[str, Any]]) -> str:
+    """What the MCP tools answered, as the AI would tell the person."""
+
+    parts: list[str] = []
+    for result in results:
+        if "content" in result:
+            parts.append(str(result["content"]))
+        else:
+            parts.append(f"{result['name']} could not be called: {result.get('error', 'unknown')}")
+    return "\n".join(parts)
+
+
 def result_text(result: Any) -> str:
     """Turns an MCP result into text."""
 
