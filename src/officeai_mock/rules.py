@@ -8,6 +8,18 @@ from typing import Any
 
 MODES = ("contains", "exact", "regex")
 
+REASONS = (
+    "signed_out",
+    "billing",
+    "busy",
+    "too_many_steps",
+    "not_understood",
+    "unanswered",
+    "tools_unavailable",
+    "failed",
+)
+"""The reasons a turn may fail, as the AI interface fixes them."""
+
 
 @dataclass(frozen=True)
 class FileWrite:
@@ -109,8 +121,8 @@ def parse_rule(value: Any) -> Rule:
     if reply is not None and not isinstance(reply, str):
         raise ValueError("reply must be text")
     error = value.get("error")
-    if error is not None and not isinstance(error, str):
-        raise ValueError("error must be text")
+    if error is not None and error not in REASONS:
+        raise ValueError("error must be one of " + ", ".join(REASONS))
     delay = float(value.get("delaySeconds", 0))
     if delay < 0 or delay > 300:
         raise ValueError("delaySeconds must be between 0 and 300")

@@ -30,7 +30,7 @@ The operating system differences are OfficeBootstrap's.
 * Python 3.12, FastAPI and uvicorn.
 * Port 8080 is the AI interface, on the Docker network only.
 * Port 8090 is the control port. Tests publish it on `127.0.0.1` only.
-* The rules match the prompt and give a reply, write files in `/work`, call OfficeBuild's MCP tools, ask a question, or return an error.
+* The rules match the prompt and give a reply, write files in `/work`, call OfficeBuild's MCP tools, ask a question, or fail the turn with one of the interface's fixed reasons.
 * Every turn is recorded, so a test can confirm what the mock received and did.
 * The mock is signed in from the start. The control port can mark it signed out, so the sign in area can be tested.
 * The mock has no AI provider, no API key and no browser.

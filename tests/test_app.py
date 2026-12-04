@@ -259,3 +259,151 @@ async def test_api_requires_json(make_settings, live_server):
                 headers={"content-type": "text/plain"},
             )
             assert response.status_code == 415
+
+
+async def error_of(http: AsyncClient, session: str) -> dict:
+    """Waits for the session's error event."""
+
+    stream = event_stream(http, f"/api/sessions/{session}/events")
+    try:
+        return await next_event(stream, "error")
+    finally:
+        await stream.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_rule_fails_the_turn_with_its_reason(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            rules = {"rules": [{"match": "too busy", "error": "busy", "reply": "unused {prompt}"}]}
+            assert (await control.post("/rules", json=rules)).status_code == 202
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "too busy"})
+            assert await error_of(http, session) == {"reason": "busy"}
+            record = (await control.get("/record")).json()
+            assert record["turns"][0]["error"] == "busy"
+            assert record["turns"][0]["reply"] is None
+
+
+@pytest.mark.anyio
+async def test_control_refuses_an_error_that_is_not_a_reason(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_control_app(state)) as url:
+        async with AsyncClient(base_url=url) as control:
+            response = await control.post("/rules", json={"rules": [{"match": "x", "error": "It broke."}]})
+            assert response.status_code == 400
+            assert "error must be one of" in response.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_an_unanswered_question_fails_as_unanswered(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            rules = {"rules": [{"match": "ask", "question": {"text": "Which?", "timeoutSeconds": 0.2}}]}
+            await control.post("/rules", json=rules)
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "ask"})
+            assert await error_of(http, session) == {"reason": "unanswered"}
+            record = (await control.get("/record")).json()
+            assert record["turns"][0]["error"] == "unanswered"
+
+
+@pytest.mark.anyio
+async def test_an_internal_failure_fails_as_failed(make_settings, live_server):
+    async def broken(url, calls):
+        raise RuntimeError("no MCP")
+
+    state = state_for(make_settings(), broken)
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            await control.post("/rules", json={"rules": [{"match": "build", "mcp": [{"name": "build"}]}]})
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "build"})
+            assert await error_of(http, session) == {"reason": "failed"}
+            record = (await control.get("/record")).json()
+            assert record["turns"][0]["error"] == "failed"
+
+
+@pytest.mark.anyio
+async def test_a_message_while_signed_out_answers_409(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            await control.post("/ready", json={"ready": False})
+            session = await create_session(http)
+            response = await http.post(f"/api/sessions/{session}/messages", json={"text": "hello"})
+            assert response.status_code == 409
+            assert response.content == b""
+            assert (await control.get("/record")).json()["turns"] == []
+            assert (await http.delete(f"/api/sessions/{session}")).status_code == 204
+            again = await http.delete(f"/api/sessions/{session}")
+            assert again.status_code == 404
+            assert again.content == b""
+
+            await http.post("/api/signin")
+            session = await create_session(http)
+            assert (await http.post(f"/api/sessions/{session}/messages", json={"text": "hello"})).status_code == 202
+
+
+@pytest.mark.anyio
+async def test_refuses_a_request_from_a_web_page(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_app(state)) as url:
+        async with AsyncClient(base_url=url) as http:
+            origin = {"origin": "http://example.com"}
+            for method, path, body in [
+                ("GET", "/api/status", None),
+                ("POST", "/api/signin", None),
+                ("POST", "/api/model", {"model": "mock"}),
+                ("POST", "/api/sessions", {"application": "default"}),
+                ("POST", "/api/sessions/any/messages", {"text": "hello"}),
+                ("GET", "/api/sessions/any/events", None),
+                ("POST", "/api/sessions/any/answers", {"id": "q", "answer": "a"}),
+                ("DELETE", "/api/sessions/any", None),
+            ]:
+                response = await http.request(method, path, json=body, headers=origin)
+                assert response.status_code == 403, (method, path)
+                assert response.content == b""
+            assert state.sessions == {}
+            assert state.sign_ins == []
+
+
+@pytest.mark.anyio
+async def test_errors_are_bare_statuses(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_app(state)) as url:
+        async with AsyncClient(base_url=url) as http:
+            session = await create_session(http)
+            answers = [
+                await http.post("/api/model", json={"model": "other"}),
+                await http.post("/api/sessions", json={"application": "../bad"}),
+                await http.post(f"/api/sessions/{session}/messages", json={}),
+                await http.post(f"/api/sessions/{session}/messages", json={"text": "  "}),
+                await http.post(f"/api/sessions/{session}/answers", json={"id": "q"}),
+            ]
+            assert [answer.status_code for answer in answers] == [400] * 5
+
+            answers = [
+                await http.post("/api/sessions/unknown/messages", json={"text": "hello"}),
+                await http.get("/api/sessions/unknown/events"),
+                await http.post("/api/sessions/unknown/answers", json={"id": "q", "answer": "a"}),
+                await http.post(f"/api/sessions/{session}/answers", json={"id": "q", "answer": "a"}),
+            ]
+            assert [answer.status_code for answer in answers] == [404] * 4
+
+            answers = [
+                await http.post("/api/sessions", content="application=default",
+                                headers={"content-type": "application/x-www-form-urlencoded"}),
+                await http.post(f"/api/sessions/{session}/messages", content="{not json",
+                                headers={"content-type": "application/json"}),
+            ]
+            assert [answer.status_code for answer in answers] == [415] * 2
+
+            for answer in answers:
+                assert answer.content == b""
+            bad = await http.post("/api/model", json={"model": "other"})
+            assert bad.content == b""
+            missing = await http.get("/api/sessions/unknown/events")
+            assert missing.content == b""

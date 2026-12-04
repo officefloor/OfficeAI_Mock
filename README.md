@@ -83,15 +83,25 @@ A rule matches the prompt and says what to do.
 | `delaySeconds` | Wait before answering, to test the progress display |
 | `writeFiles` | Files written in the application, with a safe path check |
 | `mcp` | OfficeBuild MCP tools to call. Each is recorded with its answer |
-| `error` | An error reply for the person, with the same replacements as `reply` |
+| `error` | Fails the turn with an `error` event, `{ "reason": "<reason>" }`. The reason is one of the interface's fixed set: `signed_out`, `billing`, `busy`, `too_many_steps`, `not_understood`, `unanswered`, `tools_unavailable` or `failed`. Any other value is refused. It has no replacements |
 | `question` | Ask the person, wait for the answer, then reply |
 
 When no rule matches, the reply is `Mock AI received: <prompt>`.
+A question left unanswered fails the turn with `unanswered`. A turn the mock cannot complete fails with `failed`.
+The record of a turn keeps the reason under `error`.
+
+## When a request fails
+
+The AI port answers as the AI interface says, in [When a request fails](https://github.com/officefloor/OfficeAssistant/blob/main/docs/ai-interface.md#when-a-request-fails).
+An error is a bare status with no body.
+`400` is a missing or invalid value, `403` is any request carrying an `Origin` header, `404` is an unknown session or a question not waiting, `409` is a message while signed out, and `415` is a body that is not JSON.
+The control port is for tests, so it keeps its words, as `{ "detail": "..." }`.
 
 ## Sign in
 
 The mock is signed in from the start, so the normal test needs no sign in.
 `POST /ready` with `false` makes OfficeAssistant show its AI panel and Sign in button.
+While signed out, a message answers `409`. Sessions still start and end.
 `POST /api/signin` on the AI port marks the mock signed in again.
 
 ## Building and running

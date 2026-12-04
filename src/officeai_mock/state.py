@@ -51,10 +51,14 @@ class MockState:
     def get_session(self, session_id: str) -> Session | None:
         return self.sessions.get(session_id)
 
-    async def remove_session(self, session_id: str) -> None:
+    async def remove_session(self, session_id: str) -> bool:
+        """Ends a session, answering whether there was one."""
+
         session = self.sessions.pop(session_id, None)
-        if session is not None:
-            await session.delete()
+        if session is None:
+            return False
+        await session.delete()
+        return True
 
     async def close(self) -> None:
         for session in list(self.sessions.values()):

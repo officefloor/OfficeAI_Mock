@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .events import format_event
 from .settings import AGENT_IMAGE
@@ -36,9 +37,19 @@ def create_app(state: MockState) -> FastAPI:
     app = FastAPI(title="OfficeAssistant Mock AI", version=INTERFACE_VERSION, lifespan=lifespan)
     app.state.office = state
 
-    @app.exception_handler(HTTPException)
-    async def http_error(request: Request, error: HTTPException) -> JSONResponse:
-        return JSONResponse({"message": error.detail}, status_code=error.status_code)
+    @app.middleware("http")
+    async def refuse_web_pages(request: Request, call_next):
+        """Refuses a request from a web page, as OfficeAssistant sends no Origin."""
+
+        if request.url.path.startswith("/api") and "origin" in request.headers:
+            return Response(status_code=403)
+        return await call_next(request)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, error: StarletteHTTPException) -> Response:
+        """Answers a bare status, as the interface sends no words."""
+
+        return Response(status_code=error.status_code)
 
     @app.get("/api/status")
     async def status() -> dict[str, Any]:
@@ -64,7 +75,7 @@ def create_app(state: MockState) -> FastAPI:
         body = await json_body(request)
         model = body.get("model") if isinstance(body, dict) else None
         if model != "mock":
-            raise HTTPException(status_code=400, detail="That model is not available.")
+            raise HTTPException(status_code=400)
         return Response(status_code=202)
 
     @app.post("/api/sessions")
@@ -72,7 +83,7 @@ def create_app(state: MockState) -> FastAPI:
         body = await json_body(request)
         application = body.get("application", "default") if isinstance(body, dict) else "default"
         if not isinstance(application, str) or not APPLICATION.fullmatch(application):
-            raise HTTPException(status_code=400, detail="The application name is not valid.")
+            raise HTTPException(status_code=400)
         session = await state.create_session(application)
         return JSONResponse({"id": session.id}, status_code=201)
 
@@ -82,7 +93,9 @@ def create_app(state: MockState) -> FastAPI:
         body = await json_body(request)
         text = body.get("text") if isinstance(body, dict) else None
         if not isinstance(text, str) or not text.strip():
-            raise HTTPException(status_code=400, detail="There is nothing to send.")
+            raise HTTPException(status_code=400)
+        if not state.ready:
+            raise HTTPException(status_code=409)
         await session.send(text)
         return Response(status_code=202)
 
@@ -126,14 +139,15 @@ def create_app(state: MockState) -> FastAPI:
         question_id = body.get("id") if isinstance(body, dict) else None
         text = body.get("answer") if isinstance(body, dict) else None
         if not isinstance(question_id, str) or not isinstance(text, str) or not text.strip():
-            raise HTTPException(status_code=400, detail="An answer is needed.")
+            raise HTTPException(status_code=400)
         if not session.questions.answer(question_id, text):
-            raise HTTPException(status_code=404, detail="That question is no longer waiting for an answer.")
+            raise HTTPException(status_code=404)
         return Response(status_code=202)
 
     @app.delete("/api/sessions/{session_id}")
     async def delete_session(session_id: str) -> Response:
-        await state.remove_session(session_id)
+        if not await state.remove_session(session_id):
+            raise HTTPException(status_code=404)
         return Response(status_code=204)
 
     return app
@@ -142,20 +156,23 @@ def create_app(state: MockState) -> FastAPI:
 def session_or_404(state: MockState, session_id: str):
     session = state.get_session(session_id)
     if session is None:
-        raise HTTPException(status_code=404, detail="There is no such session.")
+        raise HTTPException(status_code=404)
     return session
 
 
 async def json_body(request: Request) -> Any:
-    """Reads a JSON body, so another web site can not post a form."""
+    """Reads a JSON body, so another web site can not post a form.
 
-    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
-    if content_type != "application/json":
-        raise HTTPException(status_code=415, detail="The request must be JSON.")
+    A body that is not JSON answers 415.
+    """
+
     raw = await request.body()
     if not raw.strip():
         return {}
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type != "application/json":
+        raise HTTPException(status_code=415)
     try:
         return json.loads(raw)
     except ValueError:
-        raise HTTPException(status_code=400, detail="The request is not valid JSON.") from None
+        raise HTTPException(status_code=415) from None

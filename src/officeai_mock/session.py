@@ -100,21 +100,15 @@ class Session:
                         self.questions.ask(asked.text, asked.options),
                         timeout=asked.timeout_seconds,
                     )
-                except asyncio.TimeoutError:
-                    record["error"] = "The person did not answer."
-                    self.events.emit("error", {"message": record["error"]})
-                    return
-                except QuestionCancelled:
-                    record["error"] = "The person did not answer."
-                    self.events.emit("error", {"message": record["error"]})
+                except (asyncio.TimeoutError, QuestionCancelled):
+                    self._fail(record, "unanswered")
                     return
 
-            mcp = describe_results(record["mcp"])
             if rule is not None and rule.error is not None:
-                reply = render(rule.error, text, answer, mcp)
-                record["error"] = reply
-                self.events.emit("error", {"message": reply})
+                self._fail(record, rule.error)
                 return
+
+            mcp = describe_results(record["mcp"])
 
             template = rule.reply if rule is not None and rule.reply is not None else "Mock AI received: {prompt}"
             reply = render(template, text, answer, mcp)
@@ -127,10 +121,15 @@ class Session:
             raise
         except Exception as error:
             LOGGER.warning("Mock turn failed: %s", type(error).__name__)
-            record["error"] = "The mock could not complete the request."
-            self.events.emit("error", {"message": record["error"]})
+            self._fail(record, "failed")
         finally:
             self.state.add_record(record)
+
+    def _fail(self, record: dict[str, Any], reason: str) -> None:
+        """Ends the turn with one of the interface's fixed reasons."""
+
+        record["error"] = reason
+        self.events.emit("error", {"reason": reason})
 
 
 def find_rule(rules: list[Rule], text: str) -> Rule | None:
