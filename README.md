@@ -121,7 +121,9 @@ The tests use a stand in MCP runner, so they need no OfficeAssistant.
 | `src/officeai_mock` | The AI interface, rules, control port and MCP calls |
 | `tests` | Tests, with a stand in MCP runner |
 | `Dockerfile` | The image |
-| `.github/workflows/image.yml` | Builds, tests and publishes the image |
+| `.github/workflows/image.yml` | Builds and tests every push and pull request. A build of `main` keeps its image as an artifact, such as `officeai-mock-0.1.1`, for OfficeBootstrap's end to end tests. Run it by hand on `main` to build the artifact again. To try a change on your computer, build the image locally with `./build-image.sh` |
+| `.github/workflows/release.yml` | Run by hand. Publishes the version in `VERSION` as that version and `latest`, tags it, and moves `VERSION` to the next patch. Takes a version for a minor or major release |
+| `VERSION` | The version in development, which the next release publishes |
 
 ## Status
 
