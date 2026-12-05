@@ -40,7 +40,7 @@ All requests and answers are JSON.
 | `POST /reset` | Clears the rules, records and sessions, and marks the mock signed in |
 | `POST /ready` | Sets `{ "ready": true or false }`, to test the sign in area |
 | `POST /mcp` | Calls OfficeBuild's MCP tools directly, as `{ "name": "...", "arguments": { ... } }` or `{ "calls": [ ... ] }` |
-| `POST /write` | Writes files into the application directly, as `{ "files": [ { "path": "...", "content": "..." } ] }` |
+| `POST /write` | Writes files into the application directly, as `{ "files": [ { "path": "...", "content": "..." } ] }`. The application is the newest session's, or `default` with none, unless `application` names another |
 
 ## Rules
 

@@ -218,6 +218,26 @@ async def test_control_writes_files_and_calls_mcp(make_settings, live_server):
 
 
 @pytest.mark.anyio
+async def test_control_writes_into_the_session_application(make_settings, live_server):
+    settings = make_settings()
+    state = state_for(settings)
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            created = await http.post("/api/sessions", json={"application": "my-application"})
+            assert created.status_code == 201
+            await control.post("/write", json={"files": [{"path": "newest.txt", "content": "newest"}]})
+            assert (settings.work / "my-application" / "newest.txt").read_text() == "newest"
+
+            await control.post(
+                "/write", json={"application": "other", "files": [{"path": "named.txt", "content": "named"}]}
+            )
+            assert (settings.work / "other" / "named.txt").read_text() == "named"
+
+            refused = await control.post("/write", json={"application": "../x", "files": []})
+            assert refused.status_code == 400
+
+
+@pytest.mark.anyio
 async def test_reset_clears_the_mock(make_settings, live_server):
     state = state_for(make_settings())
     with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:

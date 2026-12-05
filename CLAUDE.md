@@ -49,6 +49,7 @@ The rules of OfficeCloud apply here too: see `~/OfficeCloud/CLAUDE.md`. In parti
 
 ## Building
 
+* `build-local.sh` builds this repository and puts what it makes where local development takes it from, running no tests. `test-local.sh` runs its tests, against every part as built locally. OfficeBootstrap's `build-all.sh` runs them for every repository, in order, so how this repository builds and tests is decided here, in these two scripts.
 * `./build-image.sh` builds `ghcr.io/officefloor/officeai-mock:local`.
 * `./run-image.sh` runs it against a running OfficeAssistant. The control port is at http://127.0.0.1:14502.
 * Tests: `python3 -m venv .venv`, `.venv/bin/pip install -r requirements-dev.txt`, `.venv/bin/python -m pytest`. They use a stand in MCP runner, so they need no OfficeAssistant.

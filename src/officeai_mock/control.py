@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+from .app import APPLICATION
 from .files import write_files
 from .rules import FileWrite, McpCall, parse_rules
 from .state import MockState
@@ -70,10 +71,22 @@ def create_control_app(state: MockState) -> FastAPI:
     async def write(request: Request) -> dict[str, Any]:
         body = await json_body(request)
         files = parse_files(body)
-        results = write_files(state.settings.work / "default", files)
+        results = write_files(state.settings.work / application_of(state, body), files)
         return {"results": results}
 
     return app
+
+
+def application_of(state: MockState, body: Any) -> str:
+    """The application to write into: the one named, else the newest session's."""
+
+    application = body.get("application") if isinstance(body, dict) else None
+    if application is None:
+        sessions = list(state.sessions.values())
+        application = sessions[-1].application if sessions else "default"
+    if not isinstance(application, str) or not APPLICATION.fullmatch(application):
+        raise HTTPException(status_code=400, detail="application is not a valid name.")
+    return application
 
 
 def parse_calls(body: Any) -> list[McpCall]:
