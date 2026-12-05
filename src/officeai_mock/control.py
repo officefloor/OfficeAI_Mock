@@ -46,6 +46,10 @@ def create_control_app(state: MockState) -> FastAPI:
     async def record() -> dict[str, Any]:
         return {"turns": state.records, "signIns": state.sign_ins}
 
+    @app.get("/failures")
+    async def failures() -> dict[str, Any]:
+        return {"failures": state.failures}
+
     @app.post("/reset")
     async def reset() -> Response:
         await state.reset()

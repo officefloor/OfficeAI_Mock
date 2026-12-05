@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
@@ -10,6 +11,8 @@ from .mcp import call_mcp_tools
 from .rules import McpCall, Rule
 from .session import Session
 from .settings import Settings
+
+LOGGER = logging.getLogger(__name__)
 
 McpRunner = Callable[[str, list[McpCall]], Awaitable[list[dict[str, Any]]]]
 
@@ -23,6 +26,7 @@ class MockState:
         self.rules: list[Rule] = []
         self.records: list[dict[str, Any]] = []
         self.sign_ins: list[str] = []
+        self.failures: list[dict[str, Any]] = []
         self.sessions: dict[str, Session] = {}
         self.mcp_runner: McpRunner = mcp_runner or call_mcp_tools
 
@@ -41,6 +45,16 @@ class MockState:
 
     def add_record(self, record: dict[str, Any]) -> None:
         self.records.append(record)
+
+    def add_failure(self, session: str | None, where: str, detail: str) -> None:
+        """Keeps what the mock failed to do, for the test to read straight away.
+
+        A failure the rules ask for, such as an error reason or a failing build,
+        is not one: this is the mock not doing what it was told.
+        """
+
+        self.failures.append({"at": self.now(), "session": session, "where": where, "detail": detail})
+        LOGGER.warning("Mock failed in %s: %s", where, detail)
 
     async def create_session(self, application: str) -> Session:
         session = Session(uuid.uuid4().hex, application, self)
@@ -70,4 +84,5 @@ class MockState:
         self.rules = []
         self.records = []
         self.sign_ins = []
+        self.failures = []
         self.ready = True

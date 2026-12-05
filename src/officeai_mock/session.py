@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from typing import Any
 
 from .events import EventBus
 from .files import write_files
-from .mcp import describe_results
+from .mcp import describe_error, describe_results
 from .questions import QuestionCancelled, QuestionRegistry
 from .rules import Rule, render
-
-LOGGER = logging.getLogger(__name__)
 
 
 class SessionClosed(Exception):
@@ -87,11 +84,18 @@ class Session:
 
             if rule is not None and rule.write_files:
                 record["files"] = write_files(self.folder, rule.write_files)
+                for written in record["files"]:
+                    if "error" in written:
+                        self.state.add_failure(self.id, "writeFiles", f"{written['path']}: {written['error']}")
 
             if rule is not None and rule.mcp:
                 for call in rule.mcp:
                     self.events.emit("tool", {"name": call.name, "state": "started"})
                 record["mcp"] = await self.state.mcp_runner(self.state.settings.mcp_url, rule.mcp)
+                for called in record["mcp"]:
+                    if "error" in called:
+                        detail = called.get("detail", called["error"])
+                        self.state.add_failure(self.id, "mcp", f"{called['name']} could not be called: {detail}")
 
             if rule is not None and rule.question is not None:
                 asked = rule.question
@@ -120,7 +124,7 @@ class Session:
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            LOGGER.warning("Mock turn failed: %s", type(error).__name__)
+            self.state.add_failure(self.id, "turn", describe_error(error))
             self._fail(record, "failed")
         finally:
             self.state.add_record(record)

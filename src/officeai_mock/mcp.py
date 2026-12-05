@@ -12,6 +12,7 @@ from mcp.client.streamable_http import streamable_http_client
 from .rules import McpCall
 
 MAX_RESULT = 20_000
+MAX_DETAIL = 2_000
 
 
 async def call_mcp_tools(url: str, calls: list[McpCall]) -> list[dict[str, Any]]:
@@ -36,23 +37,40 @@ async def call_mcp_tools(url: str, calls: list[McpCall]) -> list[dict[str, Any]]
                             }
                         )
                     except Exception as error:
-                        results.append(
-                            {
-                                "name": call.name,
-                                "arguments": call.arguments,
-                                "error": type(error).__name__,
-                            }
-                        )
+                        results.append(failed_call(call, error))
     except Exception as error:
-        for call in calls:
-            results.append(
-                {
-                    "name": call.name,
-                    "arguments": call.arguments,
-                    "error": type(error).__name__,
-                }
-            )
+        # Those not yet called, such as all of them when OfficeBuild could not be reached
+        results.extend(failed_call(call, error) for call in calls[len(results):])
     return results
+
+
+def failed_call(call: McpCall, error: BaseException) -> dict[str, Any]:
+    """Records a call that could not be made, with what went wrong."""
+
+    cause = root_cause(error)
+    return {
+        "name": call.name,
+        "arguments": call.arguments,
+        "error": type(cause).__name__,
+        "detail": describe_error(cause),
+    }
+
+
+def root_cause(error: BaseException) -> BaseException:
+    """The first error inside any groups, such as a refused connection, not the group."""
+
+    while isinstance(error, BaseExceptionGroup) and error.exceptions:
+        error = error.exceptions[0]
+    return error
+
+
+def describe_error(error: BaseException) -> str:
+    """The error's type and message, for the test to read."""
+
+    cause = root_cause(error)
+    message = str(cause).strip()
+    text = f"{type(cause).__name__}: {message}" if message else type(cause).__name__
+    return text[:MAX_DETAIL]
 
 
 def describe_results(results: list[dict[str, Any]]) -> str:

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from httpx import AsyncClient
 
 from officeai_mock.app import create_app
 from officeai_mock.control import create_control_app
+from officeai_mock.mcp import call_mcp_tools
 from officeai_mock.state import MockState
 from support import event_stream, fake_mcp, next_event
 
@@ -247,6 +250,7 @@ async def test_reset_clears_the_mock(make_settings, live_server):
             assert (await control.post("/reset")).status_code == 204
             assert (await control.get("/rules")).json() == {"rules": []}
             assert (await control.get("/record")).json() == {"turns": [], "signIns": []}
+            assert (await control.get("/failures")).json() == {"failures": []}
             assert (await http.post(f"/api/sessions/{session}/messages", json={"text": "x"})).status_code == 404
 
 
@@ -304,6 +308,8 @@ async def test_a_rule_fails_the_turn_with_its_reason(make_settings, live_server)
             record = (await control.get("/record")).json()
             assert record["turns"][0]["error"] == "busy"
             assert record["turns"][0]["reply"] is None
+            # Asked for by the rule, so not a failure of the mock
+            assert (await control.get("/failures")).json() == {"failures": []}
 
 
 @pytest.mark.anyio
@@ -344,6 +350,10 @@ async def test_an_internal_failure_fails_as_failed(make_settings, live_server):
             assert await error_of(http, session) == {"reason": "failed"}
             record = (await control.get("/record")).json()
             assert record["turns"][0]["error"] == "failed"
+            failures = (await control.get("/failures")).json()["failures"]
+            assert [(failure["session"], failure["where"], failure["detail"]) for failure in failures] == [
+                (session, "turn", "RuntimeError: no MCP")
+            ]
 
 
 @pytest.mark.anyio
@@ -427,3 +437,50 @@ async def test_errors_are_bare_statuses(make_settings, live_server):
             assert bad.content == b""
             missing = await http.get("/api/sessions/unknown/events")
             assert missing.content == b""
+
+
+@pytest.mark.anyio
+async def test_reports_an_mcp_tool_it_could_not_call(make_settings, live_server):
+    """OfficeBuild could not be reached, so the test learns at once, with why."""
+
+    # Nothing listens on port 1, as OfficeBuild while it starts
+    state = state_for(replace(make_settings(), mcp_url="http://127.0.0.1:1/mcp"), call_mcp_tools)
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            rules = {"rules": [{"match": "build", "reply": "Done. {mcp}", "mcp": [{"name": "build"}]}]}
+            assert (await control.post("/rules", json=rules)).status_code == 202
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "build"})
+            stream = event_stream(http, f"/api/sessions/{session}/events")
+            try:
+                message = await next_event(stream, "message", timeout=10)
+            finally:
+                await stream.aclose()
+
+            # Not hidden in a group of errors
+            assert message["text"] == "Done. build could not be called: ConnectError"
+            failures = (await control.get("/failures")).json()["failures"]
+            assert len(failures) == 1
+            assert failures[0]["session"] == session
+            assert failures[0]["where"] == "mcp"
+            assert failures[0]["detail"].startswith("build could not be called: ConnectError")
+
+
+@pytest.mark.anyio
+async def test_reports_a_file_it_could_not_write(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            rules = {"rules": [{"match": "write", "reply": "Written.", "writeFiles": [{"path": "../outside.txt", "content": "no"}]}]}
+            assert (await control.post("/rules", json=rules)).status_code == 202
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "write"})
+            stream = event_stream(http, f"/api/sessions/{session}/events")
+            try:
+                await next_event(stream, "done")
+            finally:
+                await stream.aclose()
+            failures = (await control.get("/failures")).json()["failures"]
+            assert [(failure["where"], failure["detail"]) for failure in failures] == [
+                ("writeFiles", "../outside.txt: That path is outside the application.")
+            ]

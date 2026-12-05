@@ -37,7 +37,8 @@ All requests and answers are JSON.
 | `GET /rules` | Shows the rules |
 | `DELETE /rules` | Clears the rules |
 | `GET /record` | Shows every prompt, rule, reply, written file and MCP call, plus sign ins |
-| `POST /reset` | Clears the rules, records and sessions, and marks the mock signed in |
+| `GET /failures` | Shows what the mock failed to do, as `{ "failures": [ { "at", "session", "where", "detail" } ] }`. See When the mock fails |
+| `POST /reset` | Clears the rules, records, failures and sessions, and marks the mock signed in |
 | `POST /ready` | Sets `{ "ready": true or false }`, to test the sign in area |
 | `POST /mcp` | Calls OfficeBuild's MCP tools directly, as `{ "name": "...", "arguments": { ... } }` or `{ "calls": [ ... ] }` |
 | `POST /write` | Writes files into the application directly, as `{ "files": [ { "path": "...", "content": "..." } ] }`. The application is the newest session's, or `default` with none, unless `application` names another |
@@ -96,6 +97,15 @@ The AI port answers as the AI interface says, in [When a request fails](https://
 An error is a bare status with no body.
 `400` is a missing or invalid value, `403` is any request carrying an `Origin` header, `404` is an unknown session or a question not waiting, `409` is a message while signed out, and `415` is a body that is not JSON.
 The control port is for tests, so it keeps its words, as `{ "detail": "..." }`.
+
+## When the mock fails
+
+The mock can fail to do what a rule tells it: an MCP tool it could not call, such as while OfficeBuild's server starts, a file it could not write, or an error of its own.
+Each is kept at `GET /failures` the moment it happens, with what went wrong, and logged.
+`where` is `mcp`, `writeFiles` or `turn`. `detail` names the error and its message, never a group of errors hiding it.
+So a test checks `GET /failures` while it waits for an answer, and fails at once with why, instead of waiting for an answer that never comes right.
+
+What a rule asks for is not a failure: an `error` reason, an unanswered question, or a build that fails its tests.
 
 ## Sign in
 
