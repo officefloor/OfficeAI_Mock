@@ -249,7 +249,7 @@ async def test_reset_clears_the_mock(make_settings, live_server):
             session = await create_session(http)
             assert (await control.post("/reset")).status_code == 204
             assert (await control.get("/rules")).json() == {"rules": []}
-            assert (await control.get("/record")).json() == {"turns": [], "signIns": []}
+            assert (await control.get("/record")).json() == {"turns": [], "signIns": [], "sessions": []}
             assert (await control.get("/failures")).json() == {"failures": []}
             assert (await http.post(f"/api/sessions/{session}/messages", json={"text": "x"})).status_code == 404
 
@@ -367,7 +367,9 @@ async def test_a_message_while_signed_out_answers_409(make_settings, live_server
             assert response.status_code == 409
             assert response.content == b""
             assert (await control.get("/record")).json()["turns"] == []
+            assert (await control.get("/record")).json()["sessions"] == [session]
             assert (await http.delete(f"/api/sessions/{session}")).status_code == 204
+            assert (await control.get("/record")).json()["sessions"] == []
             again = await http.delete(f"/api/sessions/{session}")
             assert again.status_code == 404
             assert again.content == b""

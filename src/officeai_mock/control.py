@@ -44,7 +44,8 @@ def create_control_app(state: MockState) -> FastAPI:
 
     @app.get("/record")
     async def record() -> dict[str, Any]:
-        return {"turns": state.records, "signIns": state.sign_ins}
+        # The sessions still open, so a test can see each is ended
+        return {"turns": state.records, "signIns": state.sign_ins, "sessions": list(state.sessions)}
 
     @app.get("/failures")
     async def failures() -> dict[str, Any]:

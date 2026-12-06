@@ -36,7 +36,7 @@ All requests and answers are JSON.
 | `POST /rules` | Replaces the response rules, as `{ "rules": [ ... ] }` |
 | `GET /rules` | Shows the rules |
 | `DELETE /rules` | Clears the rules |
-| `GET /record` | Shows every prompt, rule, reply, written file and MCP call, plus sign ins |
+| `GET /record` | Shows every prompt, rule, reply, written file and MCP call, plus sign ins, and the sessions still open |
 | `GET /failures` | Shows what the mock failed to do, as `{ "failures": [ { "at", "session", "where", "detail" } ] }`. See When the mock fails |
 | `POST /reset` | Clears the rules, records, failures and sessions, and marks the mock signed in |
 | `POST /ready` | Sets `{ "ready": true or false }`, to test the sign in area |
