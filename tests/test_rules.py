@@ -76,7 +76,8 @@ RELEASE_STAGES = {
     "tests": f"Release the change {CHANGE}: the tests stage. Write black box tests for the change in `tests`,"
     " from what the person asked for and what they did while trying it, so at least one fails without the change,"
     " as At the release in AGENTS.md says. If the change only alters how the application looks or its"
-    f" configuration, write `changes/{CHANGE}/tests.json` instead. Then use check until it passes.",
+    f" configuration, write `changes/{CHANGE}/tests.json` instead. Then use check, with quality false, until it"
+    " passes, as the quality of the code is checked once the change is made again cleanly.",
     "clean code": f"Release the change {CHANGE}: the clean code stage. Make the change again cleanly from"
     f" `.release/prototype.diff`, never changing `tests`, and write `changes/{CHANGE}/release.json`, as At the"
     " release in AGENTS.md says. Then use check until it passes.",
