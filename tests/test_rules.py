@@ -74,8 +74,9 @@ CHANGE = "2026-12-05T10-15-00Z"
 
 RELEASE_STAGES = {
     "tests": f"Release the change {CHANGE}: the tests stage. Write black box tests for the change in `tests`,"
-    " from what the person asked for and what they did while trying it, as At the release in AGENTS.md says."
-    " Then use check until it passes.",
+    " from what the person asked for and what they did while trying it, so at least one fails without the change,"
+    " as At the release in AGENTS.md says. If the change only alters how the application looks or its"
+    f" configuration, write `changes/{CHANGE}/tests.json` instead. Then use check until it passes.",
     "clean code": f"Release the change {CHANGE}: the clean code stage. Make the change again cleanly from"
     f" `.release/prototype.diff`, never changing `tests`, and write `changes/{CHANGE}/release.json`, as At the"
     " release in AGENTS.md says. Then use check until it passes.",
