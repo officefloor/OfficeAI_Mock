@@ -88,6 +88,16 @@ A rule matches the prompt and says what to do.
 | `question` | Ask the person, wait for the answer, then reply |
 
 When no rule matches, the reply is `Mock AI received: <prompt>`.
+
+### Scripting a release stage
+
+OfficeAssistant asks for each stage of a release with a fixed instruction, naming the change and `the tests stage`, `the clean code stage` or `the security stage`. A rule matching those words scripts the stage:
+
+* Passing: `writeFiles` writes the tests, or the change again with `changes/<change>/release.json` or `security.json`, and `mcp` calls what the prototype called, such as `add_component`. The test knows the change, so it writes the path.
+* Failing its check: `writeFiles` writes a test that fails.
+* Ending in error: `error` gives the reason.
+
+A try after one failed ends with `The last try failed: <status>`, so a `regex` rule placed first can answer it differently.
 A question left unanswered fails the turn with `unanswered`. A turn the mock cannot complete fails with `failed`.
 The record of a turn keeps the reason under `error`.
 

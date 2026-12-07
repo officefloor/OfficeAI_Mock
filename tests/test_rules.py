@@ -67,3 +67,44 @@ def test_writes_files_and_stays_in_the_application(tmp_path):
     assert (tmp_path / "nested" / "page.html").read_text() == "<h1>Page</h1>"
     assert results[1]["error"]
     assert safe_path(tmp_path, "/etc/passwd") is None
+
+
+CHANGE = "2026-12-05T10-15-00Z"
+"""A change, named as OfficeAssistant names it."""
+
+RELEASE_STAGES = {
+    "tests": f"Release the change {CHANGE}: the tests stage. Write black box tests for the change in `tests`,"
+    " from what the person asked for and what they did while trying it, as At the release in AGENTS.md says."
+    " Then use check until it passes.",
+    "clean code": f"Release the change {CHANGE}: the clean code stage. Make the change again cleanly from"
+    f" `.release/prototype.diff`, never changing `tests`, and write `changes/{CHANGE}/release.json`, as At the"
+    " release in AGENTS.md says. Then use check until it passes.",
+    "security": f"Release the change {CHANGE}: the security stage. Check the code and the running application as a"
+    f" penetration test would, fix every issue found, and write `changes/{CHANGE}/security.json`, as At the"
+    " release in AGENTS.md says. Never change or remove a test already there. Then use check until it passes.",
+}
+"""Each stage's instruction, as OfficeAssistant's Release words it."""
+
+
+def test_scripts_each_release_stage():
+    rules = parse_rules(
+        [{"name": stage, "match": f"the {stage} stage"} for stage in RELEASE_STAGES]
+    )
+
+    for stage, instruction in RELEASE_STAGES.items():
+        assert [rule.name for rule in rules if rule.matches(instruction)] == [stage]
+
+
+def test_scripts_a_try_after_one_failed():
+    retry, first = parse_rules(
+        [
+            {"name": "retry", "match": "the tests stage.*The last try failed: check_failed", "mode": "regex"},
+            {"name": "first", "match": "the tests stage"},
+        ]
+    )
+    instruction = RELEASE_STAGES["tests"]
+    again = instruction + " The last try failed: check_failed, check did not pass."
+
+    assert not retry.matches(instruction)
+    assert first.matches(instruction)
+    assert retry.matches(again)
