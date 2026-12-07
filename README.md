@@ -94,6 +94,7 @@ When no rule matches, the reply is `Mock AI received: <prompt>`.
 OfficeAssistant asks for each stage of a release with a fixed instruction, naming the change and `the tests stage`, `the clean code stage` or `the security stage`. A rule matching those words scripts the stage:
 
 * Passing: `writeFiles` writes the tests, or the change again with `changes/<change>/release.json` or `security.json`, and `mcp` calls what the prototype called, such as `add_component`. The test knows the change, so it writes the path.
+* The security stage's one follow up names `the security stage's follow up`, which holds the stage's words too, so its rule comes before the stage's. `security.json` lists the attacks on every endpoint, signed out and as each seed user's role.
 * Failing its check: `writeFiles` writes a test that fails.
 * Ending in error: `error` gives the reason.
 

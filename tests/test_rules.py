@@ -81,9 +81,10 @@ RELEASE_STAGES = {
     "clean code": f"Release the change {CHANGE}: the clean code stage. Make the change again cleanly from"
     f" `.release/prototype.diff`, never changing `tests`, and write `changes/{CHANGE}/release.json`, as At the"
     " release in AGENTS.md says. Then use check until it passes.",
-    "security": f"Release the change {CHANGE}: the security stage. Check the code and the running application as a"
-    f" penetration test would, fix every issue found, and write `changes/{CHANGE}/security.json`, as At the"
-    " release in AGENTS.md says. Never change or remove a test already there. Then use check until it passes.",
+    "security": f"Release the change {CHANGE}: the security stage. Attack the running application as a person"
+    " trying to break in would: every endpoint signed out, and as a seed user of each role, and read the code. Fix"
+    f" every issue found, each with a test repeating its attack, and write `changes/{CHANGE}/security.json`, as At"
+    " the release in AGENTS.md says. Never change or remove a test already there. Then use check until it passes.",
 }
 """Each stage's instruction, as OfficeAssistant's Release words it."""
 
@@ -95,6 +96,29 @@ def test_scripts_each_release_stage():
 
     for stage, instruction in RELEASE_STAGES.items():
         assert [rule.name for rule in rules if rule.matches(instruction)] == [stage]
+
+
+FOLLOW_UP = (
+    f"Release the change {CHANGE}: the security stage's follow up. Fix only these findings, without looking for"
+    " more:\nhigh: Orders were open to all. (GET /api/orders)\nThen mark each of your own fixed in"
+    f" `changes/{CHANGE}/security.json`, naming the test that repeats its attack, and use check until it passes."
+    " Never change or remove a test already there."
+)
+"""The security stage's one follow up, as OfficeAssistant's Release words it."""
+
+
+def test_scripts_the_security_follow_up_before_the_stage():
+    follow_up, security = parse_rules(
+        [
+            {"name": "follow up", "match": "the security stage's follow up"},
+            {"name": "security", "match": "the security stage"},
+        ]
+    )
+
+    assert follow_up.matches(FOLLOW_UP)
+    assert not follow_up.matches(RELEASE_STAGES["security"])
+    # The stage's words are in the follow up too, so its rule comes first
+    assert security.matches(FOLLOW_UP)
 
 
 def test_scripts_a_try_after_one_failed():
