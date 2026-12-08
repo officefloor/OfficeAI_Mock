@@ -96,7 +96,7 @@ Then it goes to OfficeAssistant's own MCP server, at `OFFICEASSISTANT_MCP_URL`, 
 `server` is `officebuild` or `officeassistant`. Any other value is refused.
 Without `OFFICEASSISTANT_MCP_URL`, as a real AI carries on without the web window, a call to it is recorded as not callable, with `error` `NotGiven`, and kept at `GET /failures`.
 
-A tool's refusal is the rule's to script, not a failure. Typing into a password field answers `take_over`, which the record keeps under `status`, so a rule's `reply` asks the person to do that part and press Done, and the next prompt's rule carries on:
+A tool's refusal is the rule's to script, not a failure. Typing into a password field answers `take_over`, which the record keeps under `status`, so a rule's `reply` asks the person to do that part and press Done. Done sends `I have done my part in the web window.`, so a rule matching it carries on:
 
 ```json
 {
