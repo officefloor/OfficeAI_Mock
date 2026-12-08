@@ -89,9 +89,11 @@ class Session:
                         self.state.add_failure(self.id, "writeFiles", f"{written['path']}: {written['error']}")
 
             if rule is not None and rule.mcp:
+                # Each told as it is called, as a real AI does, so OfficeAssistant
+                # sees each tool start in its turn, such as run once built
                 for call in rule.mcp:
                     self.events.emit("tool", {"name": call.name, "state": "started"})
-                record["mcp"] = await self.state.mcp_runner(self.state.settings.mcp_url, rule.mcp)
+                    record["mcp"].extend(await self.state.mcp_runner(self.state.settings.mcp_url, [call]))
                 for called in record["mcp"]:
                     if "error" in called:
                         detail = called.get("detail", called["error"])

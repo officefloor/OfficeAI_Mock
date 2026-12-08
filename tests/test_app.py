@@ -111,11 +111,18 @@ async def test_writes_files_into_the_application(make_settings, live_server):
 async def test_calls_officebuild_mcp(make_settings, live_server):
     calls = []
 
+    told = []
+
     async def runner(url, mcp_calls):
         calls.extend(mcp_calls)
+        # What was told when each is called
+        told.append([event for event in session_events() if event == "tool"])
         return [{"name": call.name, "content": "Built shop", "isError": False} for call in mcp_calls]
 
     state = state_for(make_settings(), runner)
+
+    def session_events():
+        return [event.name for each in state.sessions.values() for event in each.events._events]
     with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
         async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
             await control.post(
@@ -125,7 +132,7 @@ async def test_calls_officebuild_mcp(make_settings, live_server):
                         {
                             "match": "build it",
                             "reply": "The build was triggered. {mcp}",
-                            "mcp": [{"name": "build", "arguments": {"tests": False}}],
+                            "mcp": [{"name": "build", "arguments": {"tests": False}}, {"name": "run", "arguments": {}}],
                         }
                     ]
                 },
@@ -140,8 +147,10 @@ async def test_calls_officebuild_mcp(make_settings, live_server):
             finally:
                 await stream.aclose()
             assert tool == {"name": "build", "state": "started"}
-            assert message == {"text": "The build was triggered. Built shop"}
-            assert [(call.name, call.arguments) for call in calls] == [("build", {"tests": False})]
+            assert message == {"text": "The build was triggered. Built shop\nBuilt shop"}
+            assert [(call.name, call.arguments) for call in calls] == [("build", {"tests": False}), ("run", {})]
+            # Each told as it is called, never all before the first
+            assert told == [["tool"], ["tool", "tool"]]
             record = (await control.get("/record")).json()
             assert record["turns"][0]["mcp"][0]["name"] == "build"
 
