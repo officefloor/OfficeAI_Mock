@@ -93,7 +93,8 @@ class Session:
                 # sees each tool start in its turn, such as run once built
                 for call in rule.mcp:
                     self.events.emit("tool", {"name": call.name, "state": "started"})
-                    record["mcp"].extend(await self.state.mcp_runner(self.state.settings.mcp_url, [call]))
+                    url = self.state.settings.mcp_url_of(call.server)
+                    record["mcp"].extend(await self.state.mcp_runner(url, [call]))
                 for called in record["mcp"]:
                     if "error" in called:
                         detail = called.get("detail", called["error"])

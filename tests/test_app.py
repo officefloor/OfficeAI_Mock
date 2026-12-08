@@ -9,7 +9,10 @@ from httpx import AsyncClient
 
 from officeai_mock.app import create_app
 from officeai_mock.control import create_control_app
-from officeai_mock.mcp import call_mcp_tools
+from mcp import types as mcp_types
+
+from officeai_mock.mcp import call_mcp_tools, called
+from officeai_mock.rules import McpCall
 from officeai_mock.state import MockState
 from support import event_stream, fake_mcp, next_event
 
@@ -153,6 +156,117 @@ async def test_calls_officebuild_mcp(make_settings, live_server):
             assert told == [["tool"], ["tool", "tool"]]
             record = (await control.get("/record")).json()
             assert record["turns"][0]["mcp"][0]["name"] == "build"
+
+
+@pytest.mark.anyio
+async def test_calls_officeassistant_mcp_for_the_web_window(make_settings, live_server):
+    """Calls the web window's tools on OfficeAssistant's server, beside OfficeBuild's."""
+
+    urls = []
+
+    async def runner(url, mcp_calls):
+        urls.extend((url, call.name) for call in mcp_calls)
+        # Typing a password is refused, as OfficeAssistant answers it
+        return [
+            {"name": call.name, "server": call.server, "content": "Ask the person", "isError": True, "status": "take_over"}
+            if call.name == "web.browser_type"
+            else {"name": call.name, "content": "Done.", "isError": False}
+            for call in mcp_calls
+        ]
+
+    settings = replace(make_settings(), assistant_mcp_url="http://officeassistant:7880/mcp")
+    state = state_for(settings, runner)
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            web = "officeassistant"
+            rules = {
+                "rules": [
+                    {
+                        "match": "sign in to my site",
+                        "reply": "Please sign in in the web window, then press Done.",
+                        "mcp": [
+                            {"name": "web.browser_navigate", "arguments": {"url": "https://example.com"}, "server": web},
+                            {"name": "web.browser_type", "arguments": {"ref": "e1", "text": "secret"}, "server": web},
+                            {"name": "list_components"},
+                        ],
+                    }
+                ]
+            }
+            assert (await control.post("/rules", json=rules)).status_code == 202
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "sign in to my site"})
+            stream = event_stream(http, f"/api/sessions/{session}/events")
+            try:
+                tools = [await next_event(stream, "tool") for _ in range(3)]
+                await next_event(stream, "done")
+            finally:
+                await stream.aclose()
+
+            assert [tool["name"] for tool in tools] == ["web.browser_navigate", "web.browser_type", "list_components"]
+            assert urls == [
+                ("http://officeassistant:7880/mcp", "web.browser_navigate"),
+                ("http://officeassistant:7880/mcp", "web.browser_type"),
+                ("http://officeassistant:7879/mcp", "list_components"),
+            ]
+            record = (await control.get("/record")).json()
+            assert [call.get("status") for call in record["turns"][0]["mcp"]] == [None, "take_over", None]
+            # A refusal is the rule's to script, not the mock failing
+            assert (await control.get("/failures")).json()["failures"] == []
+
+            urls.clear()
+            called = (await control.post("/mcp", json={"name": "web.browser_snapshot", "server": web})).json()
+            assert called["results"][0]["content"] == "Done."
+            assert urls == [("http://officeassistant:7880/mcp", "web.browser_snapshot")]
+            unknown = await control.post("/mcp", json={"name": "web.browser_snapshot", "server": "web"})
+            assert unknown.status_code == 400
+
+
+@pytest.mark.anyio
+async def test_reports_officeassistant_mcp_not_given(make_settings, live_server):
+    """As a real AI not given OfficeAssistant's server, its tools are not there."""
+
+    state = state_for(make_settings(), call_mcp_tools)
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            rules = {"rules": [{"match": "look", "reply": "{mcp}", "mcp": [{"name": "web.browser_snapshot", "server": "officeassistant"}]}]}
+            assert (await control.post("/rules", json=rules)).status_code == 202
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "look"})
+            stream = event_stream(http, f"/api/sessions/{session}/events")
+            try:
+                message = await next_event(stream, "message")
+            finally:
+                await stream.aclose()
+
+            assert message["text"] == "web.browser_snapshot could not be called: NotGiven"
+            record = (await control.get("/record")).json()
+            assert record["turns"][0]["mcp"][0]["server"] == "officeassistant"
+            failures = (await control.get("/failures")).json()["failures"]
+            assert [failure["detail"] for failure in failures] == [
+                "web.browser_snapshot could not be called: NotGiven: The officeassistant MCP server's address was not given"
+            ]
+
+
+def test_records_the_status_a_tool_answers():
+    """A test checks the fixed status, such as take_over, never the words."""
+
+    refused = mcp_types.CallToolResult(
+        content=[mcp_types.TextContent(type="text", text="This is a password field.")],
+        structuredContent={"status": "take_over", "message": "This is a password field."},
+        isError=True,
+    )
+    call = McpCall("web.browser_type", {"ref": "e1"}, "officeassistant")
+    assert called(call, refused) == {
+        "name": "web.browser_type",
+        "arguments": {"ref": "e1"},
+        "content": "This is a password field.",
+        "isError": True,
+        "server": "officeassistant",
+        "status": "take_over",
+    }
+
+    built = mcp_types.CallToolResult(content=[mcp_types.TextContent(type="text", text="Built")])
+    assert called(McpCall("build", {}), built) == {"name": "build", "arguments": {}, "content": "Built", "isError": False}
 
 
 @pytest.mark.anyio

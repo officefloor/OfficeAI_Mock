@@ -14,7 +14,7 @@ from .settings import Settings
 
 LOGGER = logging.getLogger(__name__)
 
-McpRunner = Callable[[str, list[McpCall]], Awaitable[list[dict[str, Any]]]]
+McpRunner = Callable[[str | None, list[McpCall]], Awaitable[list[dict[str, Any]]]]
 
 
 class MockState:

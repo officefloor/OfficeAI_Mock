@@ -17,7 +17,7 @@ Public repository: https://github.com/officefloor/OfficeAI_Mock. Licence: Apache
 
 | Layer | Repository | Holds |
 | --- | --- | --- |
-| Assistant | `~/OfficeAssistant` | The web interface and OfficeBuild's MCP server |
+| Assistant | `~/OfficeAssistant` | The web interface, OfficeBuild's MCP server, and its own MCP server for the web window |
 | AI | `~/OfficeAI_Mock`, this repository | A deterministic AI and its control port |
 | Bootstrap | `~/OfficeBootstrap` | Starts OfficeAssistant and the mock, and runs the end to end tests on each operating system |
 
@@ -30,11 +30,11 @@ The operating system differences are OfficeBootstrap's.
 * Python 3.12, FastAPI and uvicorn.
 * Port 8080 is the AI interface, on the Docker network only.
 * Port 8090 is the control port. Tests publish it on `127.0.0.1` only.
-* The rules match the prompt and give a reply, write files in `/work`, call OfficeBuild's MCP tools, ask a question, or fail the turn with one of the interface's fixed reasons.
+* The rules match the prompt and give a reply, write files in `/work`, call OfficeBuild's MCP tools or OfficeAssistant's web window tools, ask a question, or fail the turn with one of the interface's fixed reasons.
 * Every turn is recorded, so a test can confirm what the mock received and did.
 * The mock is signed in from the start. The control port can mark it signed out, so the sign in area can be tested.
 * The mock has no AI provider, no API key and no browser.
-* The mock uses the same MCP client as the real AI images, over Streamable HTTP, to reach OfficeBuild's MCP server in OfficeAssistant's container.
+* The mock uses the same MCP client as the real AI images, over Streamable HTTP, to reach OfficeBuild's MCP server at `OFFICEBUILD_MCP_URL`, and OfficeAssistant's own at `OFFICEASSISTANT_MCP_URL`, both in OfficeAssistant's container. A rule's call names `server` `officeassistant` for the second.
 
 ## Rules
 
@@ -58,5 +58,5 @@ The rules of OfficeCloud apply here too: see `~/OfficeCloud/CLAUDE.md`. In parti
 
 ## Status
 
-The mock implements interface version 1, with rules, recorded turns, file writes, MCP calls whose answers can be put in the reply, questions and the signed out state.
+The mock implements interface version 1, with rules, recorded turns, file writes, MCP calls to OfficeBuild's and OfficeAssistant's servers whose answers and statuses are recorded and can be put in the reply, questions and the signed out state.
 The end to end tests that use it are in OfficeBootstrap's repository, covering the operating systems.

@@ -1,4 +1,4 @@
-"""Calls OfficeBuild's MCP tools from the mock."""
+"""Calls the MCP tools of OfficeBuild and of OfficeAssistant from the mock."""
 
 from __future__ import annotations
 
@@ -9,17 +9,24 @@ from mcp import ClientSession
 from mcp import types as mcp_types
 from mcp.client.streamable_http import streamable_http_client
 
-from .rules import McpCall
+from .rules import OFFICEBUILD, McpCall
 
 MAX_RESULT = 20_000
 MAX_DETAIL = 2_000
 
 
-async def call_mcp_tools(url: str, calls: list[McpCall]) -> list[dict[str, Any]]:
-    """Calls the MCP tools, recording what each answered."""
+class NotGiven(Exception):
+    """The MCP server's address was not given, so its tools are not offered."""
+
+
+async def call_mcp_tools(url: str | None, calls: list[McpCall]) -> list[dict[str, Any]]:
+    """Calls the MCP tools of the server at the address, recording what each answered."""
 
     if not calls:
         return []
+    if url is None:
+        # As a real AI not given the server: its tools are not there to call
+        return [failed_call(call, NotGiven(f"The {call.server} MCP server's address was not given")) for call in calls]
     results: list[dict[str, Any]] = []
     try:
         async with streamable_http_client(url) as (read, write):
@@ -28,14 +35,7 @@ async def call_mcp_tools(url: str, calls: list[McpCall]) -> list[dict[str, Any]]
                 for call in calls:
                     try:
                         result = await session.call_tool(call.name, call.arguments)
-                        results.append(
-                            {
-                                "name": call.name,
-                                "arguments": call.arguments,
-                                "content": result_text(result),
-                                "isError": bool(result.is_error),
-                            }
-                        )
+                        results.append(called(call, result))
                     except Exception as error:
                         results.append(failed_call(call, error))
     except Exception as error:
@@ -44,16 +44,44 @@ async def call_mcp_tools(url: str, calls: list[McpCall]) -> list[dict[str, Any]]
     return results
 
 
+def called(call: McpCall, result: Any) -> dict[str, Any]:
+    """Records what a tool answered, with its fixed status when it gives one."""
+
+    value: dict[str, Any] = {
+        "name": call.name,
+        "arguments": call.arguments,
+        "content": result_text(result),
+        "isError": bool(result.is_error),
+    }
+    if call.server != OFFICEBUILD:
+        value["server"] = call.server
+    status = result_status(result)
+    if status is not None:
+        value["status"] = status
+    return value
+
+
+def result_status(result: Any) -> str | None:
+    """The fixed status a tool answered, such as take_over, so a test never reads its words."""
+
+    structured = getattr(result, "structured_content", None)
+    status = structured.get("status") if isinstance(structured, dict) else None
+    return status if isinstance(status, str) else None
+
+
 def failed_call(call: McpCall, error: BaseException) -> dict[str, Any]:
     """Records a call that could not be made, with what went wrong."""
 
     cause = root_cause(error)
-    return {
+    value: dict[str, Any] = {
         "name": call.name,
         "arguments": call.arguments,
         "error": type(cause).__name__,
         "detail": describe_error(cause),
     }
+    if call.server != OFFICEBUILD:
+        value["server"] = call.server
+    return value
 
 
 def root_cause(error: BaseException) -> BaseException:

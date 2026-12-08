@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from officeai_mock.files import safe_path, write_files
-from officeai_mock.rules import REASONS, FileWrite, parse_rule, parse_rules, render
+from officeai_mock.rules import REASONS, FileWrite, McpCall, parse_rule, parse_rules, render
 
 
 def test_matches_by_contains_exact_and_regex():
@@ -134,3 +134,30 @@ def test_scripts_a_try_after_one_failed():
     assert not retry.matches(instruction)
     assert first.matches(instruction)
     assert retry.matches(again)
+
+
+def test_mcp_calls_go_to_officebuild_unless_another_server_is_named():
+    rule = parse_rule(
+        {
+            "match": "read my site",
+            "mcp": [
+                {"name": "build"},
+                {"name": "web.browser_navigate", "arguments": {"url": "https://example.com"}, "server": "officeassistant"},
+            ],
+        }
+    )
+
+    assert rule.mcp == [
+        McpCall("build", {}),
+        McpCall("web.browser_navigate", {"url": "https://example.com"}, "officeassistant"),
+    ]
+    # Read back as given, naming the server only when not OfficeBuild's
+    assert rule.to_dict()["mcp"] == [
+        {"name": "build", "arguments": {}},
+        {"name": "web.browser_navigate", "arguments": {"url": "https://example.com"}, "server": "officeassistant"},
+    ]
+
+
+def test_rejects_an_unknown_mcp_server():
+    with pytest.raises(ValueError, match="officebuild, officeassistant"):
+        parse_rule({"match": "x", "mcp": [{"name": "web.browser_snapshot", "server": "web"}]})

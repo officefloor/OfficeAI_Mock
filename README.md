@@ -2,7 +2,7 @@
 
 A deterministic mock AI for testing OfficeAssistant end to end.
 
-It has no AI provider. It implements OfficeAssistant's AI interface, and adds a control port that scripts the answers, records the prompts, writes files and calls OfficeBuild's MCP tools. Tests can therefore exercise the whole solution without a real AI account, and get the same result every time.
+It has no AI provider. It implements OfficeAssistant's AI interface, and adds a control port that scripts the answers, records the prompts, writes files and calls the MCP tools of OfficeBuild and of OfficeAssistant. Tests can therefore exercise the whole solution without a real AI account, and get the same result every time.
 
 The image is `ghcr.io/officefloor/officeai-mock`.
 
@@ -12,7 +12,7 @@ The real AI images are checked on their own. This image is for the rest of the s
 
 * OfficeBootstrap starts OfficeAssistant and the mock as it does for a real AI.
 * OfficeAssistant sends prompts through its normal session interface.
-* The mock answers from rules, writes application files and calls OfficeBuild's MCP tools.
+* The mock answers from rules, writes application files and calls MCP tools: OfficeBuild's, and OfficeAssistant's own for the web window.
 * The test reads the recorded turns and confirms what happened.
 
 The end to end test setup lives in OfficeBootstrap's repository, because OfficeBootstrap is the part that runs on each operating system. OfficeAssistant and this mock run as Linux containers in every environment, so they have one image pipeline each.
@@ -40,7 +40,7 @@ All requests and answers are JSON.
 | `GET /failures` | Shows what the mock failed to do, as `{ "failures": [ { "at", "session", "where", "detail" } ] }`. See When the mock fails |
 | `POST /reset` | Clears the rules, records, failures and sessions, and marks the mock signed in |
 | `POST /ready` | Sets `{ "ready": true or false }`, to test the sign in area |
-| `POST /mcp` | Calls OfficeBuild's MCP tools directly, as `{ "name": "...", "arguments": { ... } }` or `{ "calls": [ ... ] }` |
+| `POST /mcp` | Calls MCP tools directly, as `{ "name": "...", "arguments": { ... } }` or `{ "calls": [ ... ] }`, each with `server` as in a rule |
 | `POST /write` | Writes files into the application directly, as `{ "files": [ { "path": "...", "content": "..." } ] }`. The application is the newest session's, or `default` with none, unless `application` names another |
 
 ## Rules
@@ -83,11 +83,31 @@ A rule matches the prompt and says what to do.
 | `reply` | What the AI says. `{prompt}`, `{answer}` and `{mcp}` are replaced. `{mcp}` is what the MCP tools answered, such as whether the build passed |
 | `delaySeconds` | Wait before answering, to test the progress display |
 | `writeFiles` | Files written in the application, with a safe path check |
-| `mcp` | OfficeBuild MCP tools to call. Each is recorded with its answer |
+| `mcp` | MCP tools to call, in order, each as `{ "name", "arguments", "server" }`. Each is recorded with its answer, and with `status` when the tool answers a fixed status, such as `take_over` or `saved` |
 | `error` | Fails the turn with an `error` event, `{ "reason": "<reason>" }`. The reason is one of the interface's fixed set: `signed_out`, `billing`, `busy`, `too_many_steps`, `not_understood`, `unanswered`, `tools_unavailable` or `failed`. Any other value is refused. It has no replacements |
 | `question` | Ask the person, wait for the answer, then reply |
 
 When no rule matches, the reply is `Mock AI received: <prompt>`.
+
+### The MCP servers
+
+A call goes to OfficeBuild's MCP server, at `OFFICEBUILD_MCP_URL`, unless its `server` is `officeassistant`.
+Then it goes to OfficeAssistant's own MCP server, at `OFFICEASSISTANT_MCP_URL`, whose tools work the web window, named `web.<tool>`, such as `web.browser_navigate` and `web.save_image`.
+`server` is `officebuild` or `officeassistant`. Any other value is refused.
+Without `OFFICEASSISTANT_MCP_URL`, as a real AI carries on without the web window, a call to it is recorded as not callable, with `error` `NotGiven`, and kept at `GET /failures`.
+
+A tool's refusal is the rule's to script, not a failure. Typing into a password field answers `take_over`, which the record keeps under `status`, so a rule's `reply` asks the person to do that part and press Done, and the next prompt's rule carries on:
+
+```json
+{
+  "match": "sign in to my site",
+  "mcp": [
+    { "name": "web.browser_navigate", "arguments": { "url": "https://example.com/signin" }, "server": "officeassistant" },
+    { "name": "web.browser_type", "arguments": { "element": "Password", "ref": "e7", "text": "not typed" }, "server": "officeassistant" }
+  ],
+  "reply": "Please sign in yourself in the web window, then press Done."
+}
+```
 
 ### Scripting a release stage
 
@@ -132,7 +152,7 @@ While signed out, a message answers `409`. Sessions still start and end.
 ./run-image.sh
 ```
 
-OfficeAssistant must be running, as the mock reaches OfficeBuild's MCP server through it.
+OfficeAssistant must be running, as the mock reaches OfficeBuild's MCP server and OfficeAssistant's own through it.
 The control port is then at http://127.0.0.1:14502.
 
 ## Testing

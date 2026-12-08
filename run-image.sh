@@ -6,7 +6,7 @@
 #   ./run-image.sh 0.1.0     A published version
 #
 # OfficeAssistant must already be running, as the mock reaches OfficeBuild's
-# MCP server through it.
+# MCP server and OfficeAssistant's own through it.
 #
 # The control port is published at http://127.0.0.1:14502.
 # Stop it with: docker stop officeassistant-ai
@@ -34,6 +34,7 @@ mkdir -p "$DEV"
 	--network "$NETWORK" \
 	--publish 127.0.0.1:14502:8090 \
 	--env "OFFICEBUILD_MCP_URL=http://officeassistant:7879/mcp" \
+	--env "OFFICEASSISTANT_MCP_URL=http://officeassistant:7880/mcp" \
 	--env "OFFICEASSISTANT_WORK=/work" \
 	--env "OFFICEASSISTANT_AI_NAME=Mock AI" \
 	--volume "$DEV:/work" \

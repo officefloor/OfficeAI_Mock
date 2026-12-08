@@ -20,6 +20,12 @@ REASONS = (
 )
 """The reasons a turn may fail, as the AI interface fixes them."""
 
+OFFICEBUILD = "officebuild"
+OFFICEASSISTANT = "officeassistant"
+SERVERS = (OFFICEBUILD, OFFICEASSISTANT)
+"""The MCP servers a call can go to: OfficeBuild's, for building the
+application and its window, and OfficeAssistant's own, for the web window."""
+
 
 @dataclass(frozen=True)
 class FileWrite:
@@ -31,6 +37,7 @@ class FileWrite:
 class McpCall:
     name: str
     arguments: dict[str, Any]
+    server: str = OFFICEBUILD
 
 
 @dataclass(frozen=True)
@@ -78,9 +85,7 @@ class Rule:
                 {"path": write.path, "content": write.content} for write in self.write_files
             ]
         if self.mcp:
-            value["mcp"] = [
-                {"name": call.name, "arguments": call.arguments} for call in self.mcp
-            ]
+            value["mcp"] = [call_to_dict(call) for call in self.mcp]
         if self.error is not None:
             value["error"] = self.error
         if self.question is not None:
@@ -133,14 +138,7 @@ def parse_rule(value: Any) -> Rule:
             raise ValueError("Each written file needs path and content text")
         writes.append(FileWrite(write["path"], write["content"]))
 
-    calls: list[McpCall] = []
-    for call in value.get("mcp", []) or []:
-        if not isinstance(call, dict) or not isinstance(call.get("name"), str) or not call["name"]:
-            raise ValueError("Each MCP call needs a name")
-        arguments = call.get("arguments", {})
-        if not isinstance(arguments, dict):
-            raise ValueError("MCP call arguments must be an object")
-        calls.append(McpCall(call["name"], arguments))
+    calls = [parse_call(call) for call in value.get("mcp", []) or []]
 
     question = None
     if value.get("question") is not None:
@@ -157,6 +155,29 @@ def parse_rule(value: Any) -> Rule:
 
     name = str(value.get("name") or match)
     return Rule(name, match, mode, reply, delay, writes, calls, error, question)
+
+
+def parse_call(value: Any) -> McpCall:
+    """Reads one MCP call, going to OfficeBuild's server unless another is named."""
+
+    if not isinstance(value, dict) or not isinstance(value.get("name"), str) or not value["name"]:
+        raise ValueError("Each MCP call needs a name")
+    arguments = value.get("arguments", {})
+    if not isinstance(arguments, dict):
+        raise ValueError("MCP call arguments must be an object")
+    server = value.get("server", OFFICEBUILD)
+    if server not in SERVERS:
+        raise ValueError("MCP call server must be one of " + ", ".join(SERVERS))
+    return McpCall(value["name"], arguments, server)
+
+
+def call_to_dict(call: McpCall) -> dict[str, Any]:
+    """Reads back an MCP call, naming its server only when not OfficeBuild's."""
+
+    value: dict[str, Any] = {"name": call.name, "arguments": call.arguments}
+    if call.server != OFFICEBUILD:
+        value["server"] = call.server
+    return value
 
 
 def render(template: str, prompt: str, answer: str | None = None, mcp: str | None = None) -> str:

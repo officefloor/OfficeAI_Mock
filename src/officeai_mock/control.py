@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 
 from .app import APPLICATION
 from .files import write_files
-from .rules import FileWrite, McpCall, parse_rules
+from .rules import FileWrite, McpCall, parse_call, parse_rules
 from .state import MockState
 
 
@@ -69,7 +69,10 @@ def create_control_app(state: MockState) -> FastAPI:
     async def call_mcp(request: Request) -> dict[str, Any]:
         body = await json_body(request)
         calls = parse_calls(body)
-        results = await state.mcp_runner(state.settings.mcp_url, calls)
+        results: list[dict[str, Any]] = []
+        for call in calls:
+            # Each to its own server, as a rule's calls are
+            results.extend(await state.mcp_runner(state.settings.mcp_url_of(call.server), [call]))
         return {"results": results}
 
     @app.post("/write")
@@ -99,18 +102,13 @@ def parse_calls(body: Any) -> list[McpCall]:
 
     values = body.get("calls") if isinstance(body, dict) else None
     if values is None and isinstance(body, dict) and isinstance(body.get("name"), str):
-        values = [{"name": body["name"], "arguments": body.get("arguments", {})}]
+        values = [{key: body[key] for key in ("name", "arguments", "server") if key in body}]
     if not isinstance(values, list):
         raise HTTPException(status_code=400, detail="calls must be a list.")
-    calls: list[McpCall] = []
-    for value in values:
-        if not isinstance(value, dict) or not isinstance(value.get("name"), str):
-            raise HTTPException(status_code=400, detail="Each MCP call needs a name.")
-        arguments = value.get("arguments", {})
-        if not isinstance(arguments, dict):
-            raise HTTPException(status_code=400, detail="MCP call arguments must be an object.")
-        calls.append(McpCall(value["name"], arguments))
-    return calls
+    try:
+        return [parse_call(value) for value in values]
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=f"{error}.") from None
 
 
 def parse_files(body: Any) -> list[FileWrite]:
