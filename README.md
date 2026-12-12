@@ -119,6 +119,8 @@ OfficeAssistant asks for each stage of a release with a fixed instruction, namin
 * Ending in error: `error` gives the reason.
 
 A try after one failed ends with `The last try failed: <status>`, so a `regex` rule placed first can answer it differently.
+
+While going live, OfficeAssistant asks in one session it keeps: the person's Get Advice ends `They ask:` and their words, a pause for the Free plan names `AWS's Free plan`, and a failed push or deploy names `.release/going-live.json`, which a rule's `writeFiles` writes with the reason, such as `{"reason":"in_aws"}`.
 A question left unanswered fails the turn with `unanswered`. A turn the mock cannot complete fails with `failed`.
 The record of a turn keeps the reason under `error`.
 
