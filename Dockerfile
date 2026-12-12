@@ -2,7 +2,7 @@
 # It has no AI provider. A control port records prompts, scripts replies, writes
 # files and calls OfficeBuild's MCP tools. It is never used for a real person.
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 LABEL org.opencontainers.image.title="OfficeAI Mock" \
       org.opencontainers.image.description="A deterministic mock AI for testing OfficeAssistant end to end" \
