@@ -38,7 +38,7 @@ async def test_status(make_settings, live_server):
             assert answer["model"] == "mock"
             assert answer["ready"] is True
             assert answer["signInHint"] == "The mock AI needs no sign in."
-            assert answer["image"].startswith("data:image/svg+xml;base64,")
+            assert "image" not in answer
 
 
 @pytest.mark.anyio

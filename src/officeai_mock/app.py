@@ -13,7 +13,6 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .events import format_event
-from .settings import AGENT_IMAGE
 from .state import MockState
 
 INTERFACE_VERSION = "1"
@@ -57,7 +56,6 @@ def create_app(state: MockState) -> FastAPI:
             **STATUS,
             "name": state.settings.name,
             "signInHint": "The mock AI needs no sign in.",
-            "image": AGENT_IMAGE,
             "model": "mock",
             "modelName": "Mock AI",
             "models": [{"id": "mock", "name": "Mock AI"}],
