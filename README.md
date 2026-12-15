@@ -1,5 +1,7 @@
 # OfficeAI_Mock
 
+OfficeAssistant aims to make custom software affordable for small businesses, so junior developers, whose early work AI is taking over, find more work where they can gain experience.
+
 A deterministic mock AI for testing OfficeAssistant end to end.
 
 It has no AI provider. It implements OfficeAssistant's AI interface, and adds a control port that scripts the answers, records the prompts, writes files and calls the MCP tools of OfficeBuild and of OfficeAssistant. Tests can therefore exercise the whole solution without a real AI account, and get the same result every time.
