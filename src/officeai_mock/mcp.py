@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 from typing import Any
 
@@ -58,7 +61,51 @@ def called(call: McpCall, result: Any) -> dict[str, Any]:
     status = result_status(result)
     if status is not None:
         value["status"] = status
+    given = result_files(result)
+    if given:
+        value["files"] = given
     return value
+
+
+def result_files(result: Any) -> list[dict[str, Any]]:
+    """What each image or resource a tool gave holds, by its kind, size and SHA 256,
+    so a test confirms the AI was given a file whole without reading it."""
+
+    files: list[dict[str, Any]] = []
+    for item in getattr(result, "content", None) or []:
+        content: bytes | None = None
+        uri: str | None = None
+        kind: str | None = None
+        if isinstance(item, mcp_types.ImageContent):
+            content, kind = decoded(item.data), item.mime_type
+        elif isinstance(item, mcp_types.EmbeddedResource):
+            resource = item.resource
+            uri, kind = str(resource.uri), resource.mime_type
+            if isinstance(resource, mcp_types.BlobResourceContents):
+                content = decoded(resource.blob)
+            elif isinstance(resource, mcp_types.TextResourceContents):
+                content = resource.text.encode("utf-8")
+        if content is None:
+            continue
+        given: dict[str, Any] = {
+            "type": item.type,
+            "mimeType": kind,
+            "size": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+        if uri is not None:
+            given["uri"] = uri
+        files.append(given)
+    return files
+
+
+def decoded(data: str) -> bytes | None:
+    """The bytes of base 64 text, or None when it is not."""
+
+    try:
+        return base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        return None
 
 
 def result_status(result: Any) -> str | None:

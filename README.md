@@ -85,7 +85,7 @@ A rule matches the prompt and says what to do.
 | `reply` | What the AI says. `{prompt}`, `{answer}` and `{mcp}` are replaced. `{mcp}` is what the MCP tools answered, such as whether the build passed |
 | `delaySeconds` | Wait before answering, to test the progress display |
 | `writeFiles` | Files written in the application, with a safe path check |
-| `mcp` | MCP tools to call, in order, each as `{ "name", "arguments", "server" }`. Each is recorded with its answer, and with `status` when the tool answers a fixed status, such as `take_over` or `saved` |
+| `mcp` | MCP tools to call, in order, each as `{ "name", "arguments", "server" }`. Each is recorded with its answer, and with `status` when the tool answers a fixed status, such as `take_over` or `saved`, and `files` for each image or file it gives, by its `type`, `mimeType`, `size` and `sha256`, and its `uri` when it has one, so a test checks a file came whole, such as one `examples.read` gives |
 | `error` | Fails the turn with an `error` event, `{ "reason": "<reason>" }`. The reason is one of the interface's fixed set: `signed_out`, `billing`, `busy`, `too_many_steps`, `not_understood`, `unanswered`, `tools_unavailable` or `failed`. Any other value is refused. It has no replacements |
 | `question` | Ask the person, wait for the answer, then reply |
 

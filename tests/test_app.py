@@ -269,6 +269,56 @@ def test_records_the_status_a_tool_answers():
     assert called(McpCall("build", {}), built) == {"name": "build", "arguments": {}, "content": "Built", "isError": False}
 
 
+def test_records_each_file_a_tool_gives_by_its_digest():
+    """A test checks the AI was given a file whole, by its size and SHA 256, never its bytes."""
+
+    import base64
+    import hashlib
+
+    pdf = b"%PDF-1.7\n%order form\n"
+    png = b"\x89PNG\r\n\x1a\nimage"
+    given = mcp_types.CallToolResult(
+        content=[
+            mcp_types.TextContent(type="text", text="The file order-form.pdf the person gave."),
+            mcp_types.EmbeddedResource(
+                type="resource",
+                resource=mcp_types.BlobResourceContents(
+                    uri="officeassistant://examples/order-form.pdf",
+                    mimeType="application/pdf",
+                    blob=base64.b64encode(pdf).decode(),
+                ),
+            ),
+            mcp_types.EmbeddedResource(
+                type="resource",
+                resource=mcp_types.TextResourceContents(
+                    uri="officeassistant://examples/prices.csv", mimeType="text/csv", text="name,price\n"
+                ),
+            ),
+            mcp_types.ImageContent(type="image", data=base64.b64encode(png).decode(), mimeType="image/png"),
+        ],
+        structuredContent={"status": "given"},
+    )
+    recorded = called(McpCall("examples.read", {"name": "order-form.pdf"}, "officeassistant"), given)
+    assert recorded["status"] == "given"
+    assert recorded["files"] == [
+        {
+            "type": "resource",
+            "mimeType": "application/pdf",
+            "size": len(pdf),
+            "sha256": hashlib.sha256(pdf).hexdigest(),
+            "uri": "officeassistant://examples/order-form.pdf",
+        },
+        {
+            "type": "resource",
+            "mimeType": "text/csv",
+            "size": 11,
+            "sha256": hashlib.sha256(b"name,price\n").hexdigest(),
+            "uri": "officeassistant://examples/prices.csv",
+        },
+        {"type": "image", "mimeType": "image/png", "size": len(png), "sha256": hashlib.sha256(png).hexdigest()},
+    ]
+
+
 @pytest.mark.anyio
 async def test_asks_a_question_and_uses_the_answer(make_settings, live_server):
     state = state_for(make_settings())

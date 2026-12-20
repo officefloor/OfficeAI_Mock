@@ -58,5 +58,5 @@ The rules of OfficeCloud apply here too: see `~/OfficeCloud/CLAUDE.md`. In parti
 
 ## Status
 
-The mock implements interface version 1, with rules, recorded turns, file writes, MCP calls to OfficeBuild's and OfficeAssistant's servers whose answers and statuses are recorded and can be put in the reply, questions and the signed out state.
+The mock implements interface version 1, with rules, recorded turns, file writes, MCP calls to OfficeBuild's and OfficeAssistant's servers whose answers, statuses and the digests of the files they give are recorded and can be put in the reply, questions and the signed out state.
 The end to end tests that use it are in OfficeBootstrap's repository, covering the operating systems.
