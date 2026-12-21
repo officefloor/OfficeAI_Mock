@@ -47,6 +47,18 @@ def create_control_app(state: MockState) -> FastAPI:
         # The sessions still open, so a test can see each is ended
         return {"turns": state.records, "signIns": state.sign_ins, "sessions": list(state.sessions)}
 
+    @app.post("/record")
+    async def restore_record(request: Request) -> Response:
+        # A stage of the tests restored, so its turns, sign ins and failures are
+        # as they were, the sessions left as they are, as the AI starts new ones
+        body = await json_body(request)
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Give the turns, sign ins and failures")
+        state.records = list(body.get("turns", []))
+        state.sign_ins = list(body.get("signIns", []))
+        state.failures = list(body.get("failures", []))
+        return Response(status_code=204)
+
     @app.get("/failures")
     async def failures() -> dict[str, Any]:
         return {"failures": state.failures}

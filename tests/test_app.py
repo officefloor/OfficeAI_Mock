@@ -659,3 +659,18 @@ async def test_reports_a_file_it_could_not_write(make_settings, live_server):
             assert [(failure["where"], failure["detail"]) for failure in failures] == [
                 ("writeFiles", "../outside.txt: That path is outside the application.")
             ]
+
+
+@pytest.mark.anyio
+async def test_record_is_restored(make_settings, live_server):
+    state = state_for(make_settings())
+    with live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=control_url) as control:
+            saved = {"turns": [{"rule": "made", "text": "Build it"}], "signIns": ["2026-12-21T00:00:00Z"],
+                     "failures": [{"where": "turn"}]}
+            assert (await control.post("/record", json=saved)).status_code == 204
+            record = (await control.get("/record")).json()
+            assert record["turns"] == saved["turns"]
+            assert record["signIns"] == saved["signIns"]
+            assert (await control.get("/failures")).json() == {"failures": saved["failures"]}
+            assert (await control.post("/record", json=[])).status_code == 400
