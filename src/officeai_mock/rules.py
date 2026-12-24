@@ -27,10 +27,14 @@ SERVERS = (OFFICEBUILD, OFFICEASSISTANT)
 application and its window, and OfficeAssistant's own, for the web window."""
 
 
+MAX_DELAY_SECONDS = 900
+"""Longest a rule waits before answering, longer than OfficeAssistant waits on a silent AI."""
+
 @dataclass(frozen=True)
 class FileWrite:
     path: str
-    content: str
+    # None deletes the file
+    content: str | None
 
 
 @dataclass(frozen=True)
@@ -82,7 +86,9 @@ class Rule:
             value["delaySeconds"] = self.delay_seconds
         if self.write_files:
             value["writeFiles"] = [
-                {"path": write.path, "content": write.content} for write in self.write_files
+                {"path": write.path, "delete": True} if write.content is None
+                else {"path": write.path, "content": write.content}
+                for write in self.write_files
             ]
         if self.mcp:
             value["mcp"] = [call_to_dict(call) for call in self.mcp]
@@ -129,12 +135,17 @@ def parse_rule(value: Any) -> Rule:
     if error is not None and error not in REASONS:
         raise ValueError("error must be one of " + ", ".join(REASONS))
     delay = float(value.get("delaySeconds", 0))
-    if delay < 0 or delay > 300:
-        raise ValueError("delaySeconds must be between 0 and 300")
+    if delay < 0 or delay > MAX_DELAY_SECONDS:
+        raise ValueError(f"delaySeconds must be between 0 and {MAX_DELAY_SECONDS}")
 
     writes: list[FileWrite] = []
     for write in value.get("writeFiles", []) or []:
-        if not isinstance(write, dict) or not isinstance(write.get("path"), str) or not isinstance(write.get("content"), str):
+        if not isinstance(write, dict) or not isinstance(write.get("path"), str):
+            raise ValueError("Each written file needs path and content text")
+        if write.get("delete") is True:
+            writes.append(FileWrite(write["path"], None))
+            continue
+        if not isinstance(write.get("content"), str):
             raise ValueError("Each written file needs path and content text")
         writes.append(FileWrite(write["path"], write["content"]))
 

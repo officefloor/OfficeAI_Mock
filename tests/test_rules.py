@@ -69,6 +69,24 @@ def test_writes_files_and_stays_in_the_application(tmp_path):
     assert safe_path(tmp_path, "/etc/passwd") is None
 
 
+def test_deletes_a_file_and_stays_in_the_application(tmp_path):
+    (tmp_path / "gone.sql").write_text("SELECT 1;")
+    rule = parse_rule({"match": "x", "writeFiles": [{"path": "gone.sql", "delete": True}, {"path": "../outside.sql", "delete": True}]})
+    assert rule.to_dict()["writeFiles"][0] == {"path": "gone.sql", "delete": True}
+
+    results = write_files(tmp_path, rule.write_files)
+
+    assert results[0] == {"path": "gone.sql", "deleted": True}
+    assert not (tmp_path / "gone.sql").exists()
+    assert results[1]["error"]
+
+
+def test_waits_longer_than_a_silent_ai_is_waited_for():
+    assert parse_rule({"match": "x", "delaySeconds": 330}).delay_seconds == 330
+    with pytest.raises(ValueError):
+        parse_rule({"match": "x", "delaySeconds": 901})
+
+
 CHANGE = "2026-12-05T10-15-00Z"
 """A change, named as OfficeAssistant names it."""
 

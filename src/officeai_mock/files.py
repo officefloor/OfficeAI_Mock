@@ -1,4 +1,4 @@
-"""Writes the test files the mock is told to write."""
+"""Writes, or deletes, the test files the mock is told to."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def safe_path(root: Path, value: Any) -> Path | None:
 
 
 def write_files(root: Path, writes: list[Any]) -> list[dict[str, Any]]:
-    """Writes files into the application folder."""
+    """Writes files into the application folder, deleting those with no content."""
 
     results: list[dict[str, Any]] = []
     for write in writes:
@@ -31,6 +31,15 @@ def write_files(root: Path, writes: list[Any]) -> list[dict[str, Any]]:
         content = getattr(write, "content", None)
         if path is None:
             results.append({"path": getattr(write, "path", None), "error": "That path is outside the application."})
+            continue
+        if content is None:
+            # Deleted, as the AI removes a file
+            try:
+                if path.is_file():
+                    path.unlink()
+                results.append({"path": path.relative_to(root.resolve()).as_posix(), "deleted": True})
+            except OSError:
+                results.append({"path": getattr(write, "path", None), "error": "The file could not be deleted."})
             continue
         if not isinstance(content, str):
             results.append({"path": getattr(write, "path", None), "error": "The content must be text."})
