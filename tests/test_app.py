@@ -183,7 +183,7 @@ async def test_calls_officeassistant_mcp_for_the_web_window(make_settings, live_
                 "rules": [
                     {
                         "match": "sign in to my site",
-                        "reply": "Please sign in in the web window, then press Done.",
+                        "reply": "Please sign in in the web window.",
                         "mcp": [
                             {"name": "web.browser_navigate", "arguments": {"url": "https://example.com"}, "server": web},
                             {"name": "web.browser_type", "arguments": {"ref": "e1", "text": "secret"}, "server": web},
@@ -355,6 +355,41 @@ async def test_asks_a_question_and_uses_the_answer(make_settings, live_server):
             assert message == {"text": "You chose Blue."}
             record = (await control.get("/record")).json()
             assert record["turns"][0]["answer"] == "Blue"
+
+
+@pytest.mark.anyio
+async def test_calls_tools_once_the_question_is_answered(make_settings, live_server):
+    called = []
+
+    async def runner(url, calls):
+        called.extend(call.name for call in calls)
+        return [{"name": call.name, "isError": False, "text": "ok"} for call in calls]
+
+    state = state_for(make_settings())
+    state.mcp_runner = runner
+    rule = {
+        "match": "ask me",
+        "mcp": [{"name": "before"}],
+        "question": {"text": "Finished?", "options": ["Done"]},
+        "answeredMcp": [{"name": "after", "arguments": {}}],
+        "reply": "Thank you.",
+    }
+    with live_server(create_app(state)) as ai_url, live_server(create_control_app(state)) as control_url:
+        async with AsyncClient(base_url=ai_url) as http, AsyncClient(base_url=control_url) as control:
+            assert (await control.post("/rules", json={"rules": [rule]})).status_code < 300
+            session = await create_session(http)
+            await http.post(f"/api/sessions/{session}/messages", json={"text": "ask me"})
+            stream = event_stream(http, f"/api/sessions/{session}/events")
+            try:
+                question = await next_event(stream, "question")
+                assert called == ["before"], "Nothing more until the person answers"
+                await http.post(f"/api/sessions/{session}/answers", json={"id": question["id"], "answer": "Done"})
+                await next_event(stream, "done")
+            finally:
+                await stream.aclose()
+            assert called == ["before", "after"]
+            turn = (await control.get("/record")).json()["turns"][0]
+            assert [call["name"] for call in turn["mcp"]] == ["before", "after"]
 
 
 @pytest.mark.anyio

@@ -62,6 +62,8 @@ class Rule:
     mcp: list[McpCall] = field(default_factory=list)
     error: str | None = None
     question: Question | None = None
+    # Called once the person answers the question
+    answered_mcp: list[McpCall] = field(default_factory=list)
 
     def matches(self, text: str) -> bool:
         """Whether the rule answers this prompt."""
@@ -100,6 +102,8 @@ class Rule:
                 "options": self.question.options,
                 "timeoutSeconds": self.question.timeout_seconds,
             }
+        if self.answered_mcp:
+            value["answeredMcp"] = [call_to_dict(call) for call in self.answered_mcp]
         return value
 
 
@@ -164,8 +168,12 @@ def parse_rule(value: Any) -> Rule:
             raise ValueError("Question timeoutSeconds must be between 0 and 600")
         question = Question(asked["text"], options, timeout)
 
+    answered = [parse_call(call) for call in value.get("answeredMcp", []) or []]
+    if answered and question is None:
+        raise ValueError("answeredMcp needs a question to be answered")
+
     name = str(value.get("name") or match)
-    return Rule(name, match, mode, reply, delay, writes, calls, error, question)
+    return Rule(name, match, mode, reply, delay, writes, calls, error, question, answered)
 
 
 def parse_call(value: Any) -> McpCall:

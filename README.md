@@ -88,6 +88,7 @@ A rule matches the prompt and says what to do.
 | `mcp` | MCP tools to call, in order, each as `{ "name", "arguments", "server" }`. Each is recorded with its answer, and with `status` when the tool answers a fixed status, such as `take_over` or `saved`, and `files` for each image or file it gives, by its `type`, `mimeType`, `size` and `sha256`, and its `uri` when it has one, so a test checks a file came whole, such as one `examples.read` gives |
 | `error` | Fails the turn with an `error` event, `{ "reason": "<reason>" }`. The reason is one of the interface's fixed set: `signed_out`, `billing`, `busy`, `too_many_steps`, `not_understood`, `unanswered`, `tools_unavailable` or `failed`. Any other value is refused. It has no replacements |
 | `question` | Ask the person, wait for the answer, then reply |
+| `answeredMcp` | MCP tools to call once the `question` is answered, as `mcp`, before replying |
 
 When no rule matches, the reply is `Mock AI received: <prompt>`.
 
@@ -98,16 +99,21 @@ Then it goes to OfficeAssistant's own MCP server, at `OFFICEASSISTANT_MCP_URL`, 
 `server` is `officebuild` or `officeassistant`. Any other value is refused.
 Without `OFFICEASSISTANT_MCP_URL`, as a real AI carries on without the web window, a call to it is recorded as not callable, with `error` `NotGiven`, and kept at `GET /failures`.
 
-A tool's refusal is the rule's to script, not a failure. Typing into a password field answers `take_over`, which the record keeps under `status`, so a rule's `reply` asks the person to do that part and press Done. Done sends `I have done my part in the web window.`, so a rule matching it carries on:
+A tool's refusal is the rule's to script, not a failure. Pressing a button on a site answers `only_looking`, which the record keeps under `status`, so a rule's `question` asks the person to do that part, and `answeredMcp` takes the window back once they answer, then carries on:
 
 ```json
 {
   "match": "sign in to my site",
   "mcp": [
     { "name": "web.browser_navigate", "arguments": { "url": "https://example.com/signin" }, "server": "officeassistant" },
-    { "name": "web.browser_type", "arguments": { "element": "Password", "ref": "e7", "text": "not typed" }, "server": "officeassistant" }
+    { "name": "web.browser_click", "arguments": { "element": "Sign in", "target": "e7" }, "server": "officeassistant" }
   ],
-  "reply": "Please sign in yourself in the web window, then press Done."
+  "question": { "text": "Please press Browse the web and sign in. Have you finished?", "options": ["Done"], "timeoutSeconds": 300 },
+  "answeredMcp": [
+    { "name": "web.take_back", "server": "officeassistant" },
+    { "name": "web.browser_snapshot", "server": "officeassistant" }
+  ],
+  "reply": "Thank you. You are signed in, so I can carry on."
 }
 ```
 

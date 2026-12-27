@@ -179,3 +179,11 @@ def test_mcp_calls_go_to_officebuild_unless_another_server_is_named():
 def test_rejects_an_unknown_mcp_server():
     with pytest.raises(ValueError, match="officebuild, officeassistant"):
         parse_rule({"match": "x", "mcp": [{"name": "web.browser_snapshot", "server": "web"}]})
+
+
+def test_tools_called_once_answered_need_a_question():
+    asked = {"match": "x", "question": {"text": "Finished?"}, "answeredMcp": [{"name": "web.take_back", "server": "officeassistant"}]}
+    [rule] = parse_rules([asked])
+    assert rule.to_dict()["answeredMcp"] == [{"name": "web.take_back", "arguments": {}, "server": "officeassistant"}]
+    with pytest.raises(ValueError):
+        parse_rules([{"match": "x", "answeredMcp": [{"name": "web.take_back"}]}])

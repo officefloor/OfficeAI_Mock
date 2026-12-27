@@ -9,7 +9,7 @@ from .events import EventBus
 from .files import write_files
 from .mcp import describe_error, describe_results
 from .questions import QuestionCancelled, QuestionRegistry
-from .rules import Rule, render
+from .rules import McpCall, Rule, render
 
 
 class SessionClosed(Exception):
@@ -88,17 +88,8 @@ class Session:
                     if "error" in written:
                         self.state.add_failure(self.id, "writeFiles", f"{written['path']}: {written['error']}")
 
-            if rule is not None and rule.mcp:
-                # Each told as it is called, as a real AI does, so OfficeAssistant
-                # sees each tool start in its turn, such as run once built
-                for call in rule.mcp:
-                    self.events.emit("tool", {"name": call.name, "state": "started"})
-                    url = self.state.settings.mcp_url_of(call.server)
-                    record["mcp"].extend(await self.state.mcp_runner(url, [call]))
-                for called in record["mcp"]:
-                    if "error" in called:
-                        detail = called.get("detail", called["error"])
-                        self.state.add_failure(self.id, "mcp", f"{called['name']} could not be called: {detail}")
+            if rule is not None:
+                await self._call(rule.mcp, record)
 
             if rule is not None and rule.question is not None:
                 asked = rule.question
@@ -110,6 +101,7 @@ class Session:
                 except (asyncio.TimeoutError, QuestionCancelled):
                     self._fail(record, "unanswered")
                     return
+                await self._call(rule.answered_mcp, record)
 
             if rule is not None and rule.error is not None:
                 self._fail(record, rule.error)
@@ -131,6 +123,22 @@ class Session:
             self._fail(record, "failed")
         finally:
             self.state.add_record(record)
+
+    async def _call(self, calls: list[McpCall], record: dict[str, Any]) -> None:
+        """Calls MCP tools, in order, keeping what each answered in the turn's record.
+
+        Each is told as it is called, as a real AI does, so OfficeAssistant sees
+        each tool start in its turn, such as run once built.
+        """
+
+        for call in calls:
+            self.events.emit("tool", {"name": call.name, "state": "started"})
+            url = self.state.settings.mcp_url_of(call.server)
+            for called in await self.state.mcp_runner(url, [call]):
+                record["mcp"].append(called)
+                if "error" in called:
+                    detail = called.get("detail", called["error"])
+                    self.state.add_failure(self.id, "mcp", f"{called['name']} could not be called: {detail}")
 
     def _fail(self, record: dict[str, Any], reason: str) -> None:
         """Ends the turn with one of the interface's fixed reasons."""
